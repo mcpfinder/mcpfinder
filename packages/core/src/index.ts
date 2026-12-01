@@ -9,11 +9,13 @@ export type {
   RegistryRemote,
   RegistryRemoteHeader,
   RegistryRemoteHeaderVariable,
+  RemoteAuthentication,
   RegistryEnvVar,
   RegistryMeta,
   RegistryListResponse,
   McpServer,
   SearchResult,
+  InstallPackage,
   ServerDetail,
   Category,
   ToolSummary,
@@ -89,7 +91,7 @@ export { NO_INSTALL_METHOD_NOTE } from './install.js';
 export type { EnrichResult, DeprecationEnrichResult } from './enrich.js';
 
 // Search
-export { searchServers, getServerDetails, findServerByNameOrSlug } from './search.js';
+export { searchServers, getServerDetails, findServerByNameOrSlug, getRemoteInstallComplexity } from './search.js';
 
 // Categories
 export {
@@ -101,7 +103,7 @@ export {
 } from './categories.js';
 
 // Install
-export { getInstallCommand, buildEnvPlaceholders, envPlaceholderValue } from './install.js';
+export { getInstallCommand, buildLocalServerEntry, getBundleInstallGuidance, buildEnvPlaceholders, envPlaceholderValue } from './install.js';
 export { planRemoteHeaders, remoteHeadersForRow, remoteTransportForRow } from './remote-headers.js';
 export type { RemoteHeaderPlan, RemoteTransport } from './remote-headers.js';
 export { CLIENTS, buildRemoteServerEntry } from './clients.js';

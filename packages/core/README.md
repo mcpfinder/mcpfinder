@@ -703,8 +703,8 @@ as a remote (`isDirectoryListingUrl`); older catalogs are cleaned on open.
 client's sync) and drops one of a pair of Official entries with the same
 normalized remote URL (exact groups of two; templated URLs, unrelated-looking
 pairs, pairs where the dropped row carries another source, and pairs where
-dropping one would lose its remote HTTP header metadata are skipped). See the
-CHANGELOG.
+dropping one would lose its remote HTTP header metadata or declared OAuth
+support are skipped). See the CHANGELOG.
 
 For remote install configs, header metadata comes from the Official Registry
 `remotes[]` entry matching the selected `remote_url`. `remoteHeadersForRow`
@@ -729,6 +729,26 @@ false describes an actual remote with unknown metadata. The selected method's
 `trustSignals.requiresSecrets` may also be null, while
 `possibleUnlabeledSecrets` can flag a required remote header whose name looks
 like a credential; on local installs it can also flag optional env vars.
+
+When the Official publisher's `authentication` metadata declares OAuth and its
+record lists the selected remote URL, details and remote install results include
+`remoteAuthentication: "oauth"`. The client's `postInstallNote` gives the OAuth
+sign-in steps. This signal is independent of header metadata and the static
+credentials needed to write the config.
+
+When the primary package is MCPB and a usable remote endpoint is available,
+MCPfinder uses the remote. Otherwise, it uses the first npm, PyPI, or OCI
+package that declares `stdio` in the Official listing, with that package's
+own environment variables and fixed positional arguments. Search and details
+expose the chosen alternative in `installPackage`. `registryType` and `packageIdentifier` still
+describe the primary package, and the registry filter uses that primary type.
+
+When MCPB is the only usable install option, search and details report
+`bundle-import-required` with medium or high install
+complexity. For Claude Desktop, `getInstallCommand` places a usable HTTPS
+`.mcpb` link in `config.bundleUrl` as download metadata and provides manual
+import instructions. If the URL is unusable or the client is unsupported,
+the instructions direct the user to the repository or listing when available.
 
 ## Breaking changes in 2.0.0
 
@@ -756,10 +776,11 @@ now (Smithery was their only source). See [CHANGELOG](./CHANGELOG.md).
 | `reconcileSnapshotPointer` | Stamp `checkedAt` on the pointer *in force*, without rolling a peer's newer one back. |
 | `variantDbPath` | Alternative home for a digest whose canonical name still has a peer's journal at it. |
 | `markSnapshotInstalled / getSnapshotInstalledAt` | Record and read when a snapshot was installed, for `isSyncNeeded`. |
-| `searchServers` | Ranked full-text search + filters. |
+| `searchServers` | Ranked search in names, descriptions, and keywords, including Han and mixed Han/Latin phrases within unspaced text. Empty or whitespace-only queries browse the catalog with the same filters. Pass `{ preferRemote: true }` as the fifth argument for install estimates that prefer a usable remote endpoint. |
 | `getServerDetails` | Full metadata for one server (local env vars, selected remote HTTP headers, tools, trust signals). |
+| `getRemoteInstallComplexity` | Classify a remote install using `requiredSecretCount` from the HTTP header plan. |
 | `listCategories / getServersByCategory` | Category browsing. |
-| `getInstallCommand` | Generate client-specific JSON install config for `claude-desktop`, `cursor`, `claude-code`, `cline`, `windsurf`, `vscode`, or `generic`. |
+| `getInstallCommand` | Generate client-specific JSON install config for `claude-desktop`, `cursor`, `claude-code`, `cline`, `windsurf`, `vscode`, or `generic`. For an MCPB-only server, return manual import guidance. |
 | `CLIENTS` | Per-client display name, config paths (macOS/Windows/Linux), top-level key (`mcpServers`, or `servers` for VS Code), and post-install note. |
 | `buildRemoteServerEntry` | Client-specific entry for a remote endpoint: `mcp-remote` stdio bridge for Claude Desktop, `{type, url}` for Claude Code / Cline / VS Code, `{serverUrl}` for Windsurf, `{url}` for Cursor and generic clients. |
 | `remoteTransportForRow` | `http` or `sse` for a row's remote URL, from the selected Official remote's `type`, else a URL path ending in `/sse`. |

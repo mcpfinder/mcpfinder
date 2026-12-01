@@ -17,8 +17,8 @@
  * - The dropped row must be Official-only (`sources = ["official"]`), so no
  *   other source's payload is lost; its package and env var names must be on
  *   the kept row, the endpoint header declarations must match exactly, and
- *   the kept row needs a repository if it has one (keptCovers). An active row
- *   ranks above an inactive one.
+ *   the kept row must retain any declared OAuth support and repository presence.
+ *   An active row ranks above an inactive one.
  *
  * The kept row is left as it is (its `sources` already include `official`); no
  * fields are copied over, so every field keeps its raw_data provenance. The
@@ -32,7 +32,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { normalizeRemoteUrlKey } from './remote-url.js';
-import { selectedRemoteHeaderDeclarations } from './remote-headers.js';
+import { declaredRemoteAuthenticationForRow, selectedRemoteHeaderDeclarations } from './remote-headers.js';
 
 interface CandidateRow {
   id: string;
@@ -174,6 +174,8 @@ function keptCovers(keep: CandidateRow, drop: CandidateRow): boolean {
   const keepVars = envVarNames(keep.env_vars);
   if (!dropVars || !keepVars) return false;
   for (const name of dropVars) if (!keepVars.has(name)) return false;
+  const droppedAuthentication = declaredRemoteAuthenticationForRow(drop);
+  if (droppedAuthentication && droppedAuthentication !== declaredRemoteAuthenticationForRow(keep)) return false;
   const droppedHeaders = selectedRemoteHeaderDeclarations(drop);
   const keptHeaders = selectedRemoteHeaderDeclarations(keep);
   if (!droppedHeaders || !keptHeaders) return false;

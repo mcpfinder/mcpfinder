@@ -588,6 +588,92 @@ function checkDetailPath(initDatabase, findServerByNameOrSlug, dir) {
   edgeDb.close();
 }
 
+function checkUnicodeSearch(initDatabase, searchServers, dir) {
+  const db = initDatabase(join(dir, 'unicode.sqlite'));
+  insert(db, {
+    id: 'weather-archive',
+    slug: 'weather-archive',
+    name: 'weather-archive',
+    description: '提供实时天气预报和空气质量',
+    keywords: '["meteorology"]',
+    use_count: 10,
+  });
+  insert(db, {
+    id: 'map-catalog',
+    slug: 'map-catalog',
+    name: 'map-catalog',
+    description: '查询高德地图的天气预报服务',
+    keywords: '["路线规划工具"]',
+    use_count: 20,
+  });
+  insert(db, {
+    id: 'weather-tools',
+    slug: 'weather-tools',
+    name: 'io.example/天气预报工具',
+    description: 'Weather lookup',
+  });
+  insert(db, {
+    id: 'international-tools',
+    slug: 'international-tools',
+    name: 'international-tools',
+    description: 'доброе утро café １２３ PostgreSQL',
+  });
+  insert(db, {
+    id: 'ticker-service',
+    slug: 'ticker-service',
+    name: 'ticker-service',
+    description: '提供Solana报价服务',
+    keywords: '["exchange"]',
+  });
+  insert(db, {
+    id: 'market-feed',
+    slug: 'market-feed',
+    name: 'market-feed',
+    description: '提供Solana行情和ETH报价服务',
+    keywords: '["book"]',
+  });
+  db.prepare("UPDATE servers SET transport_type = 'stdio' WHERE id = 'weather-archive'").run();
+
+  const names = (query) => searchServers(db, query).map((result) => result.name);
+  const forecast = names('天气预报');
+  assert.equal(forecast[0], 'io.example/天气预报工具', 'a Han name match should outrank description-only matches');
+  assert.deepEqual(new Set(forecast), new Set(['io.example/天气预报工具', 'weather-archive', 'map-catalog']));
+  assert.deepEqual(names('「天气预报」'), forecast);
+  assert.deepEqual(names('高德地图'), ['map-catalog']);
+  assert.deepEqual(names('路线规划'), ['map-catalog']);
+  assert.deepEqual(names('天气预报 高德地图'), ['map-catalog']);
+  assert.deepEqual(names('天气预报 meteorology'), ['weather-archive']);
+  assert.deepEqual(names('天气预报meteorology'), ['weather-archive']);
+  assert.deepEqual(new Set(names('报价')), new Set(['ticker-service', 'market-feed']));
+  for (const query of ['SOLANA报价', 'Solana 报价', 'Solana报价 exchange', 'Solana 报价 exchange', 'Solana报价 pg']) {
+    assert.deepEqual(names(query), ['ticker-service'], query);
+  }
+  for (const query of ['Solana', 'Solana, 报价', '报价 Solana', 'Solana报价 book', 'Solana 报价 book']) {
+    assert.deepEqual(names(query), [], query);
+  }
+  assert.deepEqual(names('weather-archive'), ['weather-archive']);
+  const stdio = searchServers(db, '天气预报', 10, { transportType: 'stdio' });
+  assert.deepEqual(stdio.map(({ name }) => name), ['weather-archive']);
+  for (const query of ['доброе утро', 'cafe\u0301', '１２３', 'pg']) {
+    assert.deepEqual(names(query), ['international-tools'], query);
+  }
+
+  const browse = names('');
+  assert.equal(browse.length, 6);
+  assert.deepEqual(names(' \t\n'), browse);
+  db.prepare("UPDATE servers SET registry_type = 'pypi' WHERE id = 'weather-archive'").run();
+  db.prepare("UPDATE servers SET transport_type = 'stdio', registry_type = 'npm' WHERE id = 'map-catalog'").run();
+  for (const query of ['', ' \t\n', '天气预报', 'meteorology']) {
+    const filtered = searchServers(db, query, 1, { transportType: 'stdio', registryType: 'pypi', registrySource: 'glama' });
+    assert.deepEqual(filtered.map(({ name }) => name), ['weather-archive'], query);
+  }
+  assert.deepEqual(searchServers(db, '', 1, { transportType: 'stdio', registryType: 'pypi', registrySource: 'official' }), []);
+  for (const query of ['没有匹配的短语', '天气预报 nonexistent', '天气预报 pg', '！！？', '---__', '"*():%', '🌧️']) {
+    assert.deepEqual(names(query), [], query);
+  }
+  db.close();
+}
+
 export async function runSearchRelevanceChecks() {
   const { initDatabase, searchServers, findServerByNameOrSlug } = await import(
     '../packages/core/dist/index.js'
@@ -603,6 +689,7 @@ export async function runSearchRelevanceChecks() {
     checkSqlNameSlugSplit(initDatabase, searchServers, dir);
     checkSmitheryNameBranches(initDatabase, searchServers, findServerByNameOrSlug, dir);
     checkDetailPath(initDatabase, findServerByNameOrSlug, dir);
+    checkUnicodeSearch(initDatabase, searchServers, dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

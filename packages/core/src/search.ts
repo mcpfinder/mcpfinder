@@ -18,8 +18,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { SqlParam } from './db.js';
 import type {
   ConfidenceBreakdown,
+  InstallPackage,
   McpServer,
-  RegistryEnvVar,
   SearchResult,
   ServerDetail,
   ToolSummary,
@@ -27,9 +27,10 @@ import type {
 } from './types.js';
 import { categorizeServer } from './categories.js';
 import { looksLikeCredentialName } from './credential-hint.js';
-import { parseRawEnvelope, rawPayloads } from './raw-envelope.js';
+import { isRunnableRegistryType, parsePackageEnvVars, selectBundleAlternative } from './local-packages.js';
+import { extractTools } from './tool-summaries.js';
 import { usableRemoteUrl } from './remote-url.js';
-import { planRemoteHeaders, remoteHeadersForRow } from './remote-headers.js';
+import { declaredRemoteAuthenticationForRow, declaredRemoteTransportForRow, planRemoteHeaders, remoteHeadersForRow } from './remote-headers.js';
 
 /**
  * Whether a row has a remote MCP endpoint a client can use. Also refuses a
@@ -40,10 +41,45 @@ function hasUsableRemote(row: Pick<McpServer, 'has_remote' | 'remote_url'>): boo
   return row.has_remote === 1 && usableRemoteUrl(row.remote_url) !== null;
 }
 
-/** Match the package-first selection in getInstallCommand. */
-function usesRemoteInstall(row: McpServer): boolean {
-  return hasUsableRemote(row) && !(row.package_identifier &&
-    ['npm', 'pypi', 'oci'].includes(row.registry_type ?? ''));
+/** Match getInstallCommand's package-first selection by default. */
+function usesRemoteInstall(row: McpServer, preferRemote = false): boolean {
+  return hasUsableRemote(row) && (preferRemote || !row.package_identifier || !isRunnableRegistryType(row.registry_type));
+}
+
+function catalogTransportForRow(row: McpServer): string | null {
+  return row.transport_type ?? (!row.package_identifier && row.has_remote === 1
+    ? declaredRemoteTransportForRow(row)
+    : null);
+}
+
+const remoteTransportRegistered = new WeakSet<DatabaseSync>();
+
+/**
+ * Snapshots store the package transport. Read the selected remote's declared
+ * type for remote-only rows, even when the catalog is read-only. Only parse
+ * registry metadata for remote transport filters and eligible candidates.
+ */
+function transportFilterSql(db: DatabaseSync, transportType?: string): string {
+  if (!transportType || transportType === 'any') return '';
+  if (transportType !== 'streamable-http' && transportType !== 'sse') {
+    return ' AND s.transport_type = @transportType';
+  }
+  if (!remoteTransportRegistered.has(db)) {
+    db.function('declared_remote_transport', { deterministic: true }, (rawData, source, remoteUrl) =>
+      typeof rawData === 'string' && typeof remoteUrl === 'string'
+        ? declaredRemoteTransportForRow({
+          raw_data: rawData,
+          source: typeof source === 'string' ? source : '',
+          remote_url: remoteUrl,
+        })
+        : null);
+    remoteTransportRegistered.add(db);
+  }
+  return ` AND CASE
+    WHEN s.transport_type IS NULL AND NULLIF(s.package_identifier, '') IS NULL AND s.has_remote = 1
+      THEN declared_remote_transport(s.raw_data, s.source, s.remote_url)
+    ELSE s.transport_type
+  END = @transportType`;
 }
 
 /**
@@ -272,7 +308,7 @@ export function findServerByNameOrSlug(
   }
 
   // 3. FTS5 fallback — best single match
-  const sanitized = sanitizeFtsQuery(query);
+  const sanitized = formatFtsQuery(queryWords(query));
   if (sanitized) {
     row = db
       .prepare(
@@ -298,7 +334,7 @@ function nameTokens(text: string): string[] {
   // One-character parts ("e-commerce" → `e`) are dropped on both sides: as a
   // query part, any token containing the letter would count as a match; as a
   // name token, it would dilute the focus of the server named for the term.
-  return text.split(/[^a-z0-9]+/).filter((t) => t.length > 1);
+  return text.split(/[^\p{L}\p{N}\p{M}]+/u).filter((t) => t.length > 1);
 }
 
 /**
@@ -350,37 +386,137 @@ function expandAliases(query: string): { query: string; hasAlias: boolean } {
   return { query: expanded.join(' '), hasAlias };
 }
 
+const HAN_RUN = /(?:\p{Script=Han}\p{M}*)+/gu;
+const QUERY_WORD = /[\p{L}\p{N}\p{M}_-]+/gu;
+const mixedMatchRegistered = new WeakSet<DatabaseSync>();
+
+/** A Latin term can match inside a mixed-script phrase or via FTS. */
+function mixedPhraseFilterSql(
+  db: DatabaseSync,
+  query: string,
+  ftsTerms: string[],
+  hasAlias: boolean,
+  params: Record<string, SqlParam>,
+): string {
+  const phraseMatches = new Map<string, string[]>();
+  const phrasePredicates: string[] = [];
+  const tokens = [...query.matchAll(QUERY_WORD)];
+  const candidates = new Set(tokens.map(([word]) => word));
+  // Only bridge whitespace at a script boundary. Punctuation still separates terms.
+  for (let i = 1; i < tokens.length; i++) {
+    const previous = tokens[i - 1];
+    const current = tokens[i];
+    const [left] = previous;
+    const [right] = current;
+    if (/^\s+$/u.test(query.slice(previous.index + left.length, current.index)) &&
+      /\p{Script=Han}\p{M}*$/u.test(left) !== /^\p{Script=Han}/u.test(right)) {
+      candidates.add(left + right);
+    }
+  }
+  for (const word of candidates) {
+    const separated = word.replace(HAN_RUN, ' ');
+    if (word === separated) continue;
+    const terms = queryWords(separated);
+    if (!terms.length) continue;
+    const key = `phrase${phrasePredicates.length}`;
+    params[key] = word;
+    const predicate = `contains_mixed_phrase(@${key}, s.name, s.description, s.keywords)`;
+    phrasePredicates.push(predicate);
+    for (const term of new Set(terms)) {
+      const matches = phraseMatches.get(term) ?? [];
+      matches.push(predicate);
+      phraseMatches.set(term, matches);
+    }
+  }
+  if (!phraseMatches.size) return '';
+
+  if (!mixedMatchRegistered.has(db)) {
+    db.function('contains_mixed_phrase', { deterministic: true }, (phrase, name, description, keywords) =>
+      [name, description, keywords].some((field) =>
+        typeof field === 'string' && field.toLowerCase().includes(String(phrase))) ? 1 : 0);
+    mixedMatchRegistered.add(db);
+  }
+  const distinctTerms = [...new Set(ftsTerms)];
+  if (hasAlias || distinctTerms.length === 1) return phrasePredicates.join(' OR ');
+
+  return distinctTerms.map((term, i) => {
+    const key = `word${i}`;
+    params[key] = formatFtsQuery([term]);
+    const ftsMatch = `s.rowid IN (SELECT rowid FROM servers_fts WHERE servers_fts MATCH @${key})`;
+    return `(${[...(phraseMatches.get(term) ?? []), ftsMatch].join(' OR ')})`;
+  }).join(' AND ');
+}
+
+interface SearchFilters {
+  transportType?: string;
+  registryType?: string;
+  registrySource?: string;
+}
+
+function searchFilterSql(db: DatabaseSync, params: Record<string, SqlParam>, filters?: SearchFilters): string {
+  let sql = transportFilterSql(db, filters?.transportType);
+  if (sql && filters?.transportType) params.transportType = filters.transportType;
+
+  if (filters?.registryType && filters.registryType !== 'any') {
+    sql += ' AND s.registry_type = @registryType';
+    params.registryType = filters.registryType;
+  }
+  if (filters?.registrySource && filters.registrySource !== 'any') {
+    sql += ' AND s.sources LIKE @registrySource';
+    params.registrySource = `%${filters.registrySource}%`;
+  }
+  return sql;
+}
+
 /**
- * Search for MCP servers using FTS5 full-text search.
+ * Search for MCP servers using FTS5 and substring matching for Han phrases.
  * Searches across name, description, and keywords with multi-factor ranking.
+ * Remote-first clients can request install estimates for the hosted endpoint.
  */
 export function searchServers(
   db: DatabaseSync,
   query: string,
   limit: number = 10,
-  filters?: {
-    transportType?: string;
-    registryType?: string;
-    registrySource?: string;
-  },
+  filters?: SearchFilters,
+  { preferRemote = false }: { preferRemote?: boolean } = {},
 ): SearchResult[] {
-  // Expand aliases before sanitizing
+  if (!query.trim()) return getPopularServers(db, limit, filters, preferRemote);
+
   const { query: expandedQuery, hasAlias } = expandAliases(query);
-  const sanitized = sanitizeFtsQuery(expandedQuery, hasAlias);
+  // unicode61 indexes unspaced Han text as a single token. Match Han runs
+  // literally within each searchable column so existing snapshots work as-is.
+  const hanTerms = [...new Set(expandedQuery.match(HAN_RUN))];
+  const ftsTerms = queryWords(expandedQuery.replace(HAN_RUN, ' '));
+  if (!ftsTerms.length && !hanTerms.length) return [];
 
-  if (!sanitized) {
-    // Fix #2: empty query → browse: Official first, then most recently updated
-    return getPopularServers(db, limit, filters);
+  const nameMatchTerms = [...ftsTerms, ...hanTerms].filter((word) => word.length > 1);
+  const params: Record<string, SqlParam> = { limit };
+  const hanFilterSql = hanTerms.map((term, i) => {
+    const key = `han${i}`;
+    params[key] = term;
+    return ` AND (instr(s.name, @${key}) > 0 OR instr(s.description, @${key}) > 0
+      OR instr(s.keywords, @${key}) > 0)`;
+  }).join('');
+
+  let sourceSql = 'FROM servers s WHERE 1';
+  let ftsRelevanceSql = '0';
+  let textHitsCte = '';
+  if (ftsTerms.length) {
+    params.query = formatFtsQuery(ftsTerms, hasAlias);
+    const fallback = hanTerms.length ? mixedPhraseFilterSql(db, expandedQuery, ftsTerms, hasAlias, params) : '';
+    if (fallback) {
+      textHitsCte = `text_hits AS MATERIALIZED (
+        SELECT rowid, rank AS relevance FROM servers_fts WHERE servers_fts MATCH @query
+      ),`;
+      sourceSql = `FROM servers s LEFT JOIN text_hits t ON t.rowid = s.rowid
+        WHERE (t.rowid IS NOT NULL OR (${fallback}))`;
+      ftsRelevanceSql = 'COALESCE(-t.relevance, 0)';
+    } else {
+      sourceSql = `FROM servers_fts fts JOIN servers s ON s.rowid = fts.rowid
+        WHERE servers_fts MATCH @query`;
+      ftsRelevanceSql = '(rank * -1)';
+    }
   }
-
-  // Extract primary search terms for name-match boosting
-  // For aliases: use expanded terms; for regular queries: use original words
-  const nameMatchTerms = expandedQuery
-    .replace(/[^\w\s-]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length > 1);
-
-  const params: Record<string, unknown> = { query: sanitized, limit };
 
   // Bind name-match parameters
   nameMatchTerms.forEach((term, i) => {
@@ -389,22 +525,7 @@ export function searchServers(
 
   // Filters narrow the candidate set, so they belong inside the CTE — every row
   // they drop is a row we neither strip nor score.
-  let filterSql = '';
-
-  if (filters?.transportType && filters.transportType !== 'any') {
-    filterSql += ' AND s.transport_type = @transportType';
-    params.transportType = filters.transportType;
-  }
-
-  if (filters?.registryType && filters.registryType !== 'any') {
-    filterSql += ' AND s.registry_type = @registryType';
-    params.registryType = filters.registryType;
-  }
-
-  if (filters?.registrySource && filters.registrySource !== 'any') {
-    filterSql += ' AND s.sources LIKE @registrySource';
-    params.registrySource = `%${filters.registrySource}%`;
-  }
+  const filterSql = searchFilterSql(db, params, filters);
 
   // The boost tests the name with its hosting prefix cut off — see
   // HOSTING_PREFIXES for why the leading namespace is not a capability.
@@ -473,12 +594,10 @@ export function searchServers(
   // which plan was measured rather than guaranteeing the planner picks it.
   // Results are byte-identical across all three variants.
   const sql = `
-    WITH hits AS NOT MATERIALIZED (
+    WITH ${textHitsCte} hits AS NOT MATERIALIZED (
       SELECT s.rowid AS server_rowid,
-             (rank * -1) AS fts_relevance${matchNameSql}
-      FROM servers_fts fts
-      JOIN servers s ON s.rowid = fts.rowid
-      WHERE servers_fts MATCH @query${filterSql}
+             ${ftsRelevanceSql} AS fts_relevance${matchNameSql}
+      ${sourceSql}${hanFilterSql}${filterSql}
     )
     SELECT s.*,
            h.fts_relevance,
@@ -495,12 +614,12 @@ export function searchServers(
     ORDER BY combined_score DESC LIMIT @limit
   `;
 
-  const rows = db.prepare(sql).all(params as Record<string, SqlParam>) as unknown as (McpServer & {
+  const rows = db.prepare(sql).all(params) as unknown as (McpServer & {
     fts_relevance: number;
     combined_score: number;
   })[];
 
-  return rows.map((row, idx) => formatSearchResult(row, idx));
+  return rows.map((row, idx) => formatSearchResult(row, idx, preferRemote));
 }
 
 /**
@@ -511,33 +630,29 @@ export function searchServers(
 function getPopularServers(
   db: DatabaseSync,
   limit: number,
-  filters?: { registrySource?: string },
+  filters: SearchFilters | undefined,
+  preferRemote: boolean,
 ): SearchResult[] {
-  let sql = `SELECT * FROM servers WHERE status = 'active'`;
-  const params: Record<string, unknown> = { limit };
-
-  if (filters?.registrySource && filters.registrySource !== 'any') {
-    sql += ' AND sources LIKE @registrySource';
-    params.registrySource = `%${filters.registrySource}%`;
-  }
+  const params: Record<string, SqlParam> = { limit };
+  const filterSql = searchFilterSql(db, params, filters);
 
   // Official first, then verified, then by popularity
-  sql += ` ORDER BY
+  const sql = `SELECT s.* FROM servers s WHERE status = 'active'${filterSql} ORDER BY
     CASE WHEN sources LIKE '%official%' THEN 0 ELSE 1 END,
     CASE WHEN verified = 1 THEN 0 ELSE 1 END,
     use_count DESC,
     updated_at DESC NULLS LAST
     LIMIT @limit`;
 
-  const rows = db.prepare(sql).all(params as Record<string, SqlParam>) as unknown as McpServer[];
+  const rows = db.prepare(sql).all(params) as unknown as McpServer[];
 
-  return rows.map((row, idx) => formatSearchResult(row, idx));
+  return rows.map((row, idx) => formatSearchResult(row, idx, preferRemote));
 }
 
 /**
  * Format a database row into a SearchResult.
  */
-function formatSearchResult(row: McpServer, idx: number): SearchResult {
+function formatSearchResult(row: McpServer, idx: number, preferRemote: boolean): SearchResult {
   let sources: string[] = [];
   try {
     sources = JSON.parse(row.sources || '[]');
@@ -545,18 +660,14 @@ function formatSearchResult(row: McpServer, idx: number): SearchResult {
     sources = [];
   }
 
-  const warningFlags = getWarningFlags(row, sources);
+  const alternative = selectBundleAlternative(row);
+  const installPackage = alternative?.installPackage;
+  const warningFlags = getWarningFlags(row, sources, installPackage);
   const confidenceBreakdown = getConfidenceBreakdown(row, sources, warningFlags);
   const confidenceScore = confidenceBreakdown.score;
   const toolsExposed = extractTools(row);
-  let envVars: Array<{ name?: string; isSecret?: boolean }> = [];
-  try {
-    const parsed = JSON.parse(row.env_vars || '[]');
-    if (Array.isArray(parsed)) envVars = parsed;
-  } catch {
-    envVars = [];
-  }
-  const remote = usesRemoteInstall(row) ? remoteHeadersForRow(row) : null;
+  const envVars = alternative?.environmentVariables ?? parsePackageEnvVars(row.env_vars);
+  const remote = usesRemoteInstall(row, preferRemote) ? remoteHeadersForRow(row) : null;
   const remotePlan = remote ? planRemoteHeaders(remote.headers, remote.known) : null;
   const trustSignals = getTrustSignals(row, sources, envVars);
   if (remotePlan) {
@@ -571,7 +682,8 @@ function formatSearchResult(row: McpServer, idx: number): SearchResult {
     version: row.version,
     registryType: row.registry_type,
     packageIdentifier: row.package_identifier,
-    transportType: row.transport_type,
+    ...(installPackage ? { installPackage } : {}),
+    transportType: catalogTransportForRow(row),
     repositoryUrl: row.repository_url,
     hasRemote: hasUsableRemote(row),
     rank: idx + 1,
@@ -589,8 +701,8 @@ function formatSearchResult(row: McpServer, idx: number): SearchResult {
     trustSignals,
     freshnessDays,
     freshnessLabel: getFreshnessLabel(freshnessDays),
-    installComplexity: remotePlan && !remotePlan.known ? 'high' : getInstallComplexity(row,
-      remotePlan ? remotePlan.requiredSecretHeaders : envVars, toolsExposed),
+    installComplexity: remotePlan ? getRemoteInstallComplexity(remotePlan.requiredSecretCount)
+      : getLocalInstallComplexity(row, envVars, toolsExposed, installPackage),
     secretCount: remotePlan ? remotePlan.requiredSecretCount : envVars.filter((v) => v.isSecret).length,
     capabilityCount: toolsExposed.length,
   };
@@ -607,12 +719,9 @@ export function getServerDetails(
 
   if (!row) return null;
 
-  let envVars: RegistryEnvVar[] = [];
-  try {
-    envVars = JSON.parse(row.env_vars || '[]');
-  } catch {
-    envVars = [];
-  }
+  const alternative = selectBundleAlternative(row);
+  const installPackage = alternative?.installPackage;
+  const envVars = alternative?.environmentVariables ?? parsePackageEnvVars(row.env_vars);
 
   let categories: string[] = [];
   try {
@@ -631,11 +740,13 @@ export function getServerDetails(
     sources = [];
   }
 
-  const warningFlags = getWarningFlags(row, sources);
+  const warningFlags = getWarningFlags(row, sources, installPackage);
   const confidenceBreakdown = getConfidenceBreakdown(row, sources, warningFlags);
   const confidenceScore = confidenceBreakdown.score;
   const toolsExposed = extractTools(row);
-  const remote = hasUsableRemote(row) ? remoteHeadersForRow(row) : { headers: [], known: false };
+  const hasRemote = hasUsableRemote(row);
+  const remote = hasRemote ? remoteHeadersForRow(row) : { headers: [], known: false };
+  const remoteAuthentication = hasRemote ? declaredRemoteAuthenticationForRow(row) : undefined;
   const remotePlan = usesRemoteInstall(row) ? planRemoteHeaders(remote.headers, remote.known) : null;
   const trustSignals = getTrustSignals(row, sources, envVars);
   if (remotePlan) {
@@ -651,19 +762,21 @@ export function getServerDetails(
     version: row.version,
     registryType: row.registry_type,
     packageIdentifier: row.package_identifier,
-    transportType: row.transport_type,
+    ...(installPackage ? { installPackage } : {}),
+    transportType: catalogTransportForRow(row),
     repositoryUrl: row.repository_url,
     repositorySource: row.repository_source,
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
     status: row.status,
-    hasRemote: hasUsableRemote(row),
-    remoteUrl: hasUsableRemote(row) ? row.remote_url : null,
+    hasRemote,
+    remoteUrl: hasRemote ? row.remote_url : null,
     listingUrl: row.listing_url ?? null,
     categories,
     environmentVariables: envVars,
     remoteHeaders: remote.headers,
-    ...(hasUsableRemote(row) ? { remoteHeadersKnown: remote.known } : {}),
+    ...(hasRemote ? { remoteHeadersKnown: remote.known } : {}),
+    ...(remoteAuthentication ? { remoteAuthentication } : {}),
     sources,
     useCount: row.use_count || 0,
     verified: row.verified === 1,
@@ -676,135 +789,23 @@ export function getServerDetails(
     trustSignals,
     freshnessDays,
     freshnessLabel: getFreshnessLabel(freshnessDays),
-    installComplexity: remotePlan && !remotePlan.known ? 'high' : getInstallComplexity(row,
-      remotePlan ? remotePlan.requiredSecretHeaders : envVars, toolsExposed),
+    installComplexity: remotePlan ? getRemoteInstallComplexity(remotePlan.requiredSecretCount)
+      : getLocalInstallComplexity(row, envVars, toolsExposed, installPackage),
     secretCount,
     capabilityCount: toolsExposed.length,
     toolsExposed,
   };
 }
 
-/**
- * Sanitize a query string for FTS5.
- * When useOr is true (alias expansion), joins with OR for broader matching.
- */
-function sanitizeFtsQuery(query: string, useOr: boolean = false): string {
-  const words = query
-    .replace(/[^\w\s-]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length > 0)
-    .map((w) => `"${w}"`);
-
-  if (words.length === 0) return '';
-  return useOr ? words.join(' OR ') : words.join(' ');
+/** Retain Unicode words and the connectors used in names such as brave-search. */
+function queryWords(query: string): string[] {
+  return (query.match(QUERY_WORD) ?? [])
+    .filter((word) => /[\p{L}\p{N}]/u.test(word));
 }
 
-function extractTools(row: McpServer): ToolSummary[] {
-  try {
-    const envelope = parseRawEnvelope(row.raw_data || '{}', row.source);
-    const sources = envelope
-      ? rawPayloads(envelope).filter(
-          (value): value is Record<string, unknown> => Boolean(value && typeof value === 'object'),
-        )
-      : [];
-    const tools = new Map<string, ToolSummary>();
-
-    for (const sourcePayload of sources) {
-      for (const tool of extractToolSummariesFromPayload(sourcePayload)) {
-        const prev = tools.get(tool.name);
-        tools.set(tool.name, {
-          name: tool.name,
-          description: tool.description || prev?.description,
-          kind: tool.kind || prev?.kind,
-        });
-      }
-    }
-
-    return [...tools.values()];
-  } catch {
-    return [];
-  }
-}
-
-function extractToolSummariesFromPayload(payload: Record<string, unknown>): ToolSummary[] {
-  const found: ToolSummary[] = [];
-
-  if (Array.isArray(payload.tools)) {
-    for (const tool of payload.tools) {
-      if (!tool || typeof tool !== 'object') continue;
-      const record = tool as Record<string, unknown>;
-      const name = typeof record.name === 'string'
-        ? record.name
-        : typeof record.id === 'string'
-          ? record.id
-          : null;
-      if (!name) continue;
-      found.push({
-        name,
-        description: typeof record.description === 'string' ? record.description : undefined,
-        kind: 'tool',
-      });
-    }
-  }
-
-  if (Array.isArray(payload.capabilities)) {
-    for (const capability of payload.capabilities) {
-      if (!capability || typeof capability !== 'object') continue;
-      const record = capability as Record<string, unknown>;
-      const name = typeof record.name === 'string'
-        ? record.name
-        : typeof record.id === 'string'
-          ? record.id
-          : null;
-      if (!name) continue;
-      found.push({
-        name,
-        description: typeof record.description === 'string' ? record.description : undefined,
-        kind: typeof record.type === 'string' && ['tool', 'resource', 'prompt'].includes(record.type)
-          ? record.type as 'tool' | 'resource' | 'prompt'
-          : 'unknown',
-      });
-    }
-  }
-
-  const meta = payload._meta;
-  if (meta && typeof meta === 'object') {
-    for (const value of Object.values(meta as Record<string, unknown>)) {
-      if (!value || typeof value !== 'object') continue;
-      const metaRecord = value as Record<string, unknown>;
-      if (Array.isArray(metaRecord.tools)) {
-        for (const tool of metaRecord.tools) {
-          if (typeof tool === 'string') {
-            found.push({ name: tool, kind: 'tool' });
-          } else if (tool && typeof tool === 'object') {
-            const record = tool as Record<string, unknown>;
-            const name = typeof record.name === 'string' ? record.name : null;
-            if (!name) continue;
-            found.push({
-              name,
-              description: typeof record.description === 'string' ? record.description : undefined,
-              kind: 'tool',
-            });
-          }
-        }
-      }
-      if (Array.isArray(metaRecord.toolHints)) {
-        for (const hint of metaRecord.toolHints) {
-          if (!hint || typeof hint !== 'object') continue;
-          const record = hint as Record<string, unknown>;
-          const name = typeof record.name === 'string' ? record.name : null;
-          if (!name) continue;
-          found.push({
-            name,
-            description: typeof record.description === 'string' ? record.description : undefined,
-            kind: 'tool',
-          });
-        }
-      }
-    }
-  }
-
-  return found;
+/** Quote the words from queryWords so FTS5 reads them as text. */
+function formatFtsQuery(words: string[], useOr = false): string {
+  return words.map((word) => `"${word}"`).join(useOr ? ' OR ' : ' ');
 }
 
 function getRecommendationReason(row: McpServer, sources: string[]): string {
@@ -817,13 +818,16 @@ function getRecommendationReason(row: McpServer, sources: string[]): string {
   return 'text relevance and available metadata';
 }
 
-function getWarningFlags(row: McpServer, sources: string[]): string[] {
+function getWarningFlags(row: McpServer, sources: string[], installPackage?: InstallPackage): string[] {
   const warnings: string[] = [];
 
   if (sources.length <= 1) warnings.push('single-source-only');
   if (!row.updated_at) warnings.push('missing-update-date');
   if (!row.repository_url) warnings.push('missing-repository-url');
-  if (!row.package_identifier && !hasUsableRemote(row)) warnings.push('install-method-unclear');
+  if (!installPackage && !hasUsableRemote(row)) {
+    if (!row.package_identifier) warnings.push('install-method-unclear');
+    if (row.registry_type === 'mcpb') warnings.push('bundle-import-required');
+  }
   if (row.status && row.status !== 'active') warnings.push(`status:${row.status}`);
 
   // Build-time enrichment flags (null = never probed, 1 = flagged, 0 = clean;
@@ -930,16 +934,22 @@ function getFreshnessLabel(freshnessDays: number | null): string {
   return 'stale';
 }
 
-function getInstallComplexity(
+export function getRemoteInstallComplexity(requiredSecretCount: number | null): SearchResult['installComplexity'] {
+  if (requiredSecretCount === 0) return 'low';
+  return requiredSecretCount === 1 ? 'medium' : 'high';
+}
+
+function getLocalInstallComplexity(
   row: McpServer,
   envVars: Array<{ isSecret?: boolean }> = [],
   toolsExposed: ToolSummary[] = [],
+  installPackage?: InstallPackage,
 ): 'low' | 'medium' | 'high' {
   const secretCount = envVars.filter((envVar) => envVar.isSecret).length;
-  if (usesRemoteInstall(row) && secretCount === 0) return 'low';
   if (secretCount >= 2) return 'high';
-  if (!row.package_identifier && !hasUsableRemote(row)) return 'high';
-  if (row.registry_type === 'oci') return 'medium';
+  if (!installPackage && !row.package_identifier) return 'high';
+  const registryType = installPackage?.registryType ?? row.registry_type;
+  if (registryType === 'oci' || registryType === 'mcpb') return 'medium';
   if (toolsExposed.length > 15 || secretCount === 1) return 'medium';
   return 'low';
 }

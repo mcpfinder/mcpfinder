@@ -1,5 +1,12 @@
 # Changelog — @mcpfinder/server
 
+## 2.0.6 — 2026-12-01
+
+### Fixed
+- `get_install_config` preserves fixed registry package arguments, guides manual MCPB import in Claude Desktop, and explains publisher-declared OAuth. (#26, #71, #76)
+- `search_mcp_servers` matches Han phrases and filters remote-only entries by their declared transport. (#69, #70)
+- `get_server_details` exposes the AssetFare pilot's tool summaries and source URL when present in the snapshot. (#17)
+
 ## 2.0.5 — 2026-11-24
 
 ### Security

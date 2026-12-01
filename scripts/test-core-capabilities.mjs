@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runAssetFareDiscoveryChecks } from './assetfare-discovery-checks.mjs';
 import { runSearchRelevanceChecks } from './search-relevance-checks.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'mcpf-core-test-'));
@@ -170,9 +171,56 @@ assert.ok(archivedDetail?.confidenceBreakdown.drivers.includes('-archived-repo')
 assert.equal(archivedDetail?.confidenceBreakdown.components.penalties, -0.1);
 assert.equal(archivedDetail?.trustSignals.hasRepository, true);
 
+// Existing catalogs store NULL transport for remote-only entries.
+const insertTransport = db.prepare(`
+  INSERT INTO servers (id, slug, name, description, registry_type, package_identifier,
+    transport_type, remote_url, has_remote, sources, raw_data, source)
+  VALUES (@id, @id, @id, 'Transportfixture', @registry, @package, @transport, @url,
+    CASE WHEN @url IS NULL THEN 0 ELSE 1 END, '["official"]', @raw, @source)
+`);
+const httpUrl = 'https://test.example/sse';
+const sseUrl = 'https://test.example/events';
+const retiredUrl = 'https://server.smithery.ai/example/mcp';
+const http = { url: httpUrl, type: 'streamable-http' };
+const sse = { url: sseUrl, type: 'sse' };
+const cases = [
+  { id: 'remote-http', url: httpUrl, remotes: [sse, http], expected: 'streamable-http' },
+  { id: 'remote-sse', url: sseUrl, remotes: [sse], source: 'glama', expected: 'sse' },
+  { id: 'remote-unknown', url: httpUrl, remotes: [{ url: httpUrl }], expected: null },
+  { id: 'remote-unmatched', url: httpUrl, remotes: [sse], expected: null },
+  { id: 'remote-retired', url: retiredUrl, remotes: [{ url: retiredUrl, type: 'sse' }], expected: null },
+  { id: 'package-stdio', transport: 'stdio', pkg: '@example/stdio', expected: 'stdio' },
+  { id: 'mixed-stdio', url: httpUrl, remotes: [http], transport: 'stdio', pkg: '@example/mixed', expected: 'stdio' },
+  { id: 'mixed-unknown', url: httpUrl, remotes: [http], pkg: '@example/unknown', expected: null },
+];
+for (const { id, url = null, remotes = [], transport = null, pkg = null, source = 'official', expected } of cases) {
+  const official = { server: { name: id, remotes } };
+  const raw = source === 'glama'
+    ? { primarySource: source, primary: { name: id }, bySource: { official } }
+    : official;
+  insertTransport.run({ id, url, transport, package: pkg, registry: pkg ? 'npm' : null, source, raw: JSON.stringify(raw) });
+  assert.equal(getServerDetails(db, id)?.transportType, expected, id);
+}
+const caseNames = new Set(cases.map(({ id }) => id));
+for (const query of ['Transportfixture', '']) {
+  const unfiltered = searchServers(db, query, 50, { transportType: 'any' });
+  for (const { id, expected } of cases) {
+    assert.equal(unfiltered.find(({ name }) => name === id)?.transportType, expected, id);
+  }
+  for (const transportType of ['streamable-http', 'sse', 'stdio']) {
+    const filtered = searchServers(db, query, 50, { transportType });
+    assert.ok(filtered.every((result) => result.transportType === transportType));
+    assert.deepEqual(
+      filtered.map(({ name }) => name).filter((name) => caseNames.has(name)).sort(),
+      cases.filter(({ expected }) => expected === transportType).map(({ id }) => id).sort(),
+    );
+  }
+}
+
 db.close();
 
 await runSearchRelevanceChecks();
+await runAssetFareDiscoveryChecks();
 
 rmSync(dir, { recursive: true, force: true });
 console.log('core capability checks passed');

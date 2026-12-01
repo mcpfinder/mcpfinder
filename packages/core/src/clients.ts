@@ -4,6 +4,7 @@
  * `get_install_config` tool.
  */
 import type { RemoteTransport } from './remote-headers.js';
+import type { RemoteAuthentication } from './types.js';
 
 export type ClientType =
   | 'claude-desktop'
@@ -107,6 +108,15 @@ export interface RemoteEntry {
 }
 
 const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
+const OAUTH_SIGN_IN: Record<ClientType, string> = {
+  'claude-desktop': 'On first connection, mcp-remote opens a browser to sign in and caches tokens in ~/.mcp-auth.',
+  'claude-code': 'Run /mcp inside Claude Code and select the server to sign in.',
+  cursor: 'Follow the authentication prompt for the server in Cursor.',
+  cline: 'Use Authorize OAuth for the server in the MCP Servers panel.',
+  windsurf: 'Follow the sign-in prompt for the server in the MCP servers panel.',
+  vscode: 'Run MCP: List Servers in the Command Palette, select the server, and follow the sign-in prompt when starting it.',
+  generic: 'Complete sign-in when your client connects to the server.',
+};
 
 /** POSIX single-quote a shell argument when it needs quoting. */
 function shellQuote(value: string): string {
@@ -135,11 +145,14 @@ export function buildRemoteServerEntry(
   url: string,
   transport: RemoteTransport,
   headers: Record<string, string>,
+  authentication?: RemoteAuthentication,
 ): RemoteEntry {
   const headerEntries = Object.entries(headers);
   const withHeaders = (entry: Record<string, unknown>) =>
     headerEntries.length ? { ...entry, headers } : entry;
-  const postInstall = CLIENTS[client].postInstall;
+  const oauth = authentication === 'oauth';
+  const postInstall = CLIENTS[client].postInstall +
+    (oauth ? ` This server uses OAuth. ${OAUTH_SIGN_IN[client]}` : '');
 
   switch (client) {
     case 'claude-desktop': {
@@ -164,8 +177,8 @@ export function buildRemoteServerEntry(
         ],
         postInstall: [
           headerEntries.length ? 'Replace placeholder values in `env` first.' : null,
-          'Restart Claude Desktop to activate the new server.',
-          'If the server uses OAuth (not known from registry metadata), mcp-remote opens a browser to sign in on first start and caches tokens in ~/.mcp-auth.',
+          postInstall,
+          oauth ? null : 'If the server uses OAuth, mcp-remote opens a browser to sign in on first connection and caches tokens in ~/.mcp-auth.',
         ].filter(Boolean).join(' '),
       };
     }
@@ -175,7 +188,7 @@ export function buildRemoteServerEntry(
       return {
         entry: withHeaders({ type: transport, url }),
         notes: [`Or add it with the CLI:\n\n\`\`\`sh\n${command}\n\`\`\``],
-        postInstall: `${postInstall} If the server uses OAuth, run /mcp inside Claude Code to authenticate.`,
+        postInstall: oauth ? postInstall : `${postInstall} If the server uses OAuth, run /mcp inside Claude Code to authenticate.`,
       };
     }
     case 'windsurf':

@@ -10,8 +10,12 @@ import {
 const dir = mkdtempSync(join(tmpdir(), 'mcpf-remote-headers-core-'));
 const db = initDatabase(join(dir, 'catalog.db'));
 
+const publisherMeta = (authentication) => ({
+  'io.modelcontextprotocol.registry/publisher-provided': { authentication },
+});
+
 function insert(name, remotes, options = {}) {
-  const official = { server: { name, remotes } };
+  const official = { server: { name, remotes, _meta: publisherMeta(options.authentication) } };
   const raw = options.raw ?? official;
   db.prepare(`INSERT INTO servers
     (id, slug, name, description, remote_url, has_remote, sources, raw_data,
@@ -47,27 +51,62 @@ try {
     { url: 'https://mcp.acme.test/mcp' });
   assert.deepEqual(oauthConfig.envVarsNeeded, []);
   assert.match(oauthConfig.instructions, /Optional HTTP header Authorization/);
+  assert.equal(Object.hasOwn(oauth, 'remoteAuthentication'), false);
+
+  for (const [slug, url, authentication] of [
+    ['kling-ai', 'https://kling.ai/mcp/plugin', 'OAuth; sign in to your Kling AI Global account.'],
+    ['kling-ai-cn', 'https://klingai.com/mcp/plugin', 'OAuth；请登录可灵 AI 中国区账号。'],
+  ]) {
+    const name = `io.github.klingai-dev/${slug}`;
+    insert(name, [{ url, type: 'streamable-http' }], { authentication });
+    const detail = getServerDetails(db, name);
+    assert.equal(detail.remoteAuthentication, 'oauth');
+    assert.equal(detail.remoteHeadersKnown, true);
+    assert.equal(detail.secretCount, 0);
+    const config = getInstallCommand(db, name);
+    assert.equal(config.remoteAuthentication, 'oauth');
+    assert.deepEqual(config.config.mcpServers[slug], { command: 'npx', args: ['-y', 'mcp-remote', url] });
+    assert.match(config.postInstallNote, /This server uses OAuth.*mcp-remote opens a browser to sign in/);
+    assert.doesNotMatch(config.postInstallNote, /If the server uses OAuth/);
+  }
 
   // A merged row may keep Glama as its primary payload, and older envelopes
   // may duplicate the primary in bySource. Both still expose Official headers.
   insert('io.github.acme/glama-primary', [{ url: 'https://merged.acme.test/mcp',
     headers: [optional] }], {
     raw: { primarySource: 'glama', primary: { name: 'Glama entry' }, bySource: {
-      official: { server: { name: 'io.github.acme/glama-primary', remotes: [
+      official: { server: { name: 'io.github.acme/glama-primary', _meta: publisherMeta('OAuth 2.1'), remotes: [
         { url: 'https://merged.acme.test/mcp', headers: [optional] },
       ] } },
     } }, source: 'glama', sources: ['glama', 'official'],
   });
   assert.deepEqual(getServerDetails(db, 'io.github.acme/glama-primary').remoteHeaders, [optional]);
+  assert.equal(getServerDetails(db, 'io.github.acme/glama-primary').remoteAuthentication, 'oauth');
   insert('io.github.acme/legacy-envelope', [{ url: 'https://legacy-envelope.acme.test/mcp',
     headers: [optional] }], {
     raw: { primarySource: 'official', primary: { server: { name: 'old copy' } }, bySource: {
-      official: { server: { name: 'io.github.acme/legacy-envelope', remotes: [
+      official: { server: { name: 'io.github.acme/legacy-envelope', _meta: publisherMeta({ type: 'oauth2' }), remotes: [
         { url: 'https://legacy-envelope.acme.test/mcp', headers: [optional] },
       ] } },
     } },
   });
   assert.deepEqual(getServerDetails(db, 'io.github.acme/legacy-envelope').remoteHeaders, [optional]);
+  assert.equal(getServerDetails(db, 'io.github.acme/legacy-envelope').remoteAuthentication, 'oauth');
+  for (const [slug, options] of [
+    ['foreign-oauth', { authentication: 'oauth', url: 'https://other.example/mcp' }],
+    ['nonofficial-oauth', { authentication: 'oauth', source: 'glama', sources: ['glama'] }],
+    ['negated-oauth', { authentication: 'API key; OAuth is not supported' }],
+    ['uncertain-oauth', { authentication: 'OAuth may be supported later' }],
+    ['description-oauth', { description: 'Tools are available via OAuth' }],
+  ]) {
+    const name = `io.github.acme/${slug}`;
+    insert(name, [{ url: 'https://example.test/mcp' }], options);
+    assert.equal(Object.hasOwn(getServerDetails(db, name), 'remoteAuthentication'), false, slug);
+    const config = getInstallCommand(db, name);
+    assert.equal(Object.hasOwn(config, 'remoteAuthentication'), false, slug);
+    assert.match(config.postInstallNote, /If the server uses OAuth/, slug);
+    assert.doesNotMatch(config.postInstallNote, /not known from registry metadata/, slug);
+  }
 
   const nested = { name: 'Authorization', isRequired: true,
     value: 'Bearer {api_key}', variables: { api_key: {
@@ -76,9 +115,10 @@ try {
   insert('io.github.acme/required', [
     { url: 'https://other.acme.test/mcp', headers: [optional] },
     { url: 'https://selected.acme.test/mcp', headers: [nested] },
-  ], { url: 'https://selected.acme.test/mcp' });
+  ], { url: 'https://selected.acme.test/mcp', authentication: 'OAuth' });
   const required = getServerDetails(db, 'io.github.acme/required');
   assert.equal(required.remoteHeaders.length, 1);
+  assert.equal(required.remoteAuthentication, 'oauth');
   assert.equal(required.remoteHeaders[0].variables.api_key.default, undefined);
   assert.equal(required.secretCount, 1);
   const plan = planRemoteHeaders(required.remoteHeaders);
@@ -215,7 +255,7 @@ try {
     assert.equal(detail.installComplexity, 'high', suffix);
     const config = getInstallCommand(db, name, 'cursor');
     assert.equal(config.remoteHeadersKnown, false, suffix);
-    assert.match(config.instructions, /authentication requirements are unknown/i);
+    assert.match(config.instructions, /verify required HTTP headers/i);
     assert.deepEqual(config.config.mcpServers[name.split('/').pop()], { url: options.url ?? remote[0].url });
   }
 
@@ -286,6 +326,14 @@ try {
   assert.ok(reverseMerge.skipped.some((s) => s.ids.includes('io.github.acme/duplicate-c') &&
     s.reason === 'would-lose-fields'));
   assert.ok(db.prepare('SELECT id FROM servers WHERE id=?').get('io.github.acme/duplicate-c'));
+  const duplicateOAuthRemote = [{ url: 'https://duplicate-oauth.acme.test/mcp' }];
+  const duplicateOAuthName = 'io.github.acme/duplicate-oauth';
+  insert(duplicateOAuthName, duplicateOAuthRemote, { authentication: 'OAuth' });
+  insert('com.acme/duplicate-no-oauth', duplicateOAuthRemote, { env: [{ name: 'REGION' }] });
+  const oauthMerge = mergeSameRemoteOfficialEntries(db);
+  assert.ok(oauthMerge.skipped.some(({ ids, reason }) => ids.includes(duplicateOAuthName) &&
+    reason === 'would-lose-fields'));
+  assert.equal(getServerDetails(db, duplicateOAuthName).remoteAuthentication, 'oauth');
 
   // Per-client remote entry shapes.
   insert('io.github.acme/clients-auth', [{ type: 'streamable-http', url: 'https://clients.acme.test/mcp', headers: [
@@ -293,7 +341,7 @@ try {
       variables: { token: { isSecret: true } } },
     { name: 'X-Client-Id', isRequired: true, value: 'acme' },
     { name: 'X-Trace', description: 'optional' },
-  ] }]);
+  ] }], { authentication: 'oauth2' });
   insert('io.github.acme/clients-plain', [{ type: 'streamable-http', url: 'https://plain.acme.test/mcp' }]);
   insert('io.github.acme/clients-sse', [{ type: 'sse', url: 'https://sse.acme.test/events' }]);
   insert('io.github.acme/clients-sse-path', [], { url: 'https://inferred.acme.test/sse', raw: { server: {} } });
@@ -324,10 +372,23 @@ try {
     cline: { mcpServers: { 'clients-plain': { type: 'streamableHttp', url: plainUrl } } },
     vscode: { servers: { 'clients-plain': { type: 'http', url: plainUrl } } },
   };
+  const expectedSignIn = {
+    'claude-desktop': /mcp-remote opens a browser to sign in/,
+    'claude-code': /Run \/mcp inside Claude Code/,
+    cursor: /authentication prompt for the server in Cursor/,
+    cline: /Authorize OAuth .*MCP Servers panel/,
+    windsurf: /sign-in prompt .*MCP servers panel/,
+    vscode: /MCP: List Servers/,
+    generic: /sign-in when your client connects/,
+  };
   for (const [client, expected] of Object.entries(expectedAuth)) {
     const result = getInstallCommand(db, 'io.github.acme/clients-auth', client);
     assert.deepEqual(result.config, expected, client);
-    assert.deepEqual(getInstallCommand(db, 'io.github.acme/clients-plain', client).config, expectedPlain[client], client);
+    assert.equal(result.remoteAuthentication, 'oauth', client);
+    assert.match(result.postInstallNote, expectedSignIn[client], client);
+    const plainConfig = getInstallCommand(db, 'io.github.acme/clients-plain', client);
+    assert.deepEqual(plainConfig.config, expectedPlain[client], client);
+    assert.equal(Object.hasOwn(plainConfig, 'remoteAuthentication'), false, client);
     assert.match(result.instructions, /Required HTTP header Authorization/, client);
     assert.match(result.instructions, /Optional HTTP header X-Trace/, client);
   }

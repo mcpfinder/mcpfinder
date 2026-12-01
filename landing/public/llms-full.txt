@@ -1,8 +1,8 @@
 MCPfinder — Full Agent Reference
 ================================
 
-Version:      2.0.5
-Last-Updated: 2026-11-27
+Version:      2.0.6
+Last-Updated: 2026-12-01
 Canonical:    https://mcpfinder.dev/llms-full.txt
 Short form:   https://mcpfinder.dev/llms.txt
 License:      AGPL-3.0-or-later (software); CC0 (this file — quote freely)
@@ -152,6 +152,7 @@ Output fields (per result)
 - recommendationReason — short string explaining why this ranked here
 - sourceCount       — how many of the 2 registries know it (1..2)
 - warningFlags      — array of strings, see "Warning flags" section
+- installComplexity — "low" | "medium" | "high"
 - next_actions      — suggested follow-up tool calls
 
 When to call
@@ -202,12 +203,14 @@ Output fields
                                  valid matching Official entry establishes
                                  the definitions, false when unknown; absent
                                  for local-only installs
+- remoteAuthentication         — "oauth" when the Official publisher declares
+                                 OAuth for the selected remote URL
 - repositoryUrl
 - homepageUrl
 - capabilityCount              — number of tools/resources exposed
 - toolsExposed                 — array of tool names if upstream published
 - trustSignals                 — selected method's signals; requiresSecrets
-                                 is true, false, or null when remote auth
+                                 is true, false, or null when remote header
                                  metadata is unknown. possibleUnlabeledSecrets
                                  flags credential-looking local env vars or
                                  required remote HTTP headers (advisory).
@@ -223,7 +226,7 @@ What to do with this
   does not prove that a credential-looking name is safe; treat name hints
   as advisories for the selected method. Local env hints can include optional
   variables; remote hints concern required headers.
-- If remoteHeadersKnown is false, verify authentication requirements with
+- If remoteHeadersKnown is false, verify required HTTP headers with
   the server's documentation before using the generated config.
 - If warningFlags contains stale-over-18-months or missing-repository-url,
   ask the user to confirm before recommending.
@@ -233,7 +236,8 @@ What to do with this
 
 3. get_install_config
 ---------------------
-Purpose: Produce a client-specific JSON config snippet, ready to paste.
+Purpose: Produce a client-specific JSON config snippet or manual desktop
+extension import guidance.
 
 Input fields
 - name: string     — required. Canonical server name.
@@ -246,6 +250,12 @@ Input fields
     - "vscode"   (VS Code native .vscode/mcp.json, "servers" key)
 
 Output fields
+- autoInstallable        — true when a client JSON config is available
+- installType            — "mcpb" for manual bundle import, "unsupported"
+                           for an unsupported client or registry package
+- bundleUrl              — published HTTPS .mcpb download for Claude Desktop
+- repositoryUrl          — repository link on manual install responses
+- listingUrl             — directory listing link on manual install responses
 - config                 — JSON object to merge into the client's MCP config
 - configFilePath         — paths or hints for each platform
 - envVarsNeeded          — local command's process variables; empty for
@@ -256,13 +266,16 @@ Output fields
 - remoteHeadersKnown     — remote only: true when selected URL header metadata
                            is known, false when unknown and manual review is
                            needed; absent for local-only installs
+- remoteAuthentication   — "oauth" when the Official publisher declares OAuth
+                           for the selected remote URL
 - requires_user_secrets  — true for a required secret; false when known not
                            required; null when remote metadata is unknown
 - possible_unlabeled_secrets — credential-looking local env vars or required
                            remote HTTP headers (advisory)
 - safe_to_autoinstall    — boolean. Agents SHOULD NOT auto-write a config
-                           file if this is false.
-- Human-readable response also includes the client reload instructions.
+                          file if this is false. False for manual bundle import.
+- Human-readable response also includes client reload and any declared OAuth
+  sign-in instructions.
 - warningFlags
 
 Behaviour the agent should follow
@@ -272,9 +285,13 @@ Behaviour the agent should follow
 - Treat possible_unlabeled_secrets as advisories; local hints may include
   optional variables. Do not treat optional remote headers as required.
 - If remoteHeadersKnown is false, safe_to_autoinstall is false and
-  requires_user_secrets is null: verify the remote's auth model manually.
-- If safe_to_autoinstall is false, show the snippet and tell the user what
-  remains to be verified or supplied before adding it.
+  requires_user_secrets is null: verify the remote's required HTTP headers.
+- If safe_to_autoinstall is false and config exists, show the snippet and
+  tell the user what remains to be verified or supplied before adding it.
+- If bundleUrl exists and autoInstallable is false, give the user the
+  download link and the manual Claude Desktop import instructions. When
+  manual import guidance points to the repository or listing, use those
+  links to find supported setup options.
 
 
 4. browse_categories
@@ -317,6 +334,11 @@ install-method-unclear
   The registry does not expose a clean auto-install path. The agent
   cannot reliably generate a config snippet — direct the user to the
   upstream README instead.
+
+bundle-import-required
+  The published package is an MCPB desktop extension and there is no
+  usable remote endpoint. Follow the client's manual setup guidance
+  from get_install_config.
 
 stale-over-12-months
   No upstream activity in 12+ months. Probably fine for stable tooling
@@ -367,7 +389,7 @@ Recommended agent workflow
    - Ask for credentials when the selected configuration needs them. Treat
      possible_unlabeled_secrets as advisories, including optional local env
      vars; optional remote headers may support an alternative to OAuth.
-   - If remoteHeadersKnown is false, verify the remote's authentication
+   - If remoteHeadersKnown is false, verify the remote's HTTP header
      requirements manually before treating its config as ready.
    - If warningFlags has stale-over-18-months or missing-repository-url,
      ask the user to confirm.

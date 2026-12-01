@@ -48,6 +48,8 @@ export interface RegistryRemoteHeader extends RegistryEnvVar {
   variables?: Record<string, RegistryRemoteHeaderVariable>;
 }
 
+export type RemoteAuthentication = 'oauth';
+
 export interface RegistryEnvVar {
   name: string;
   description?: string;
@@ -75,6 +77,8 @@ export interface ToolSummary {
   name: string;
   description?: string;
   kind?: 'tool' | 'resource' | 'prompt' | 'unknown';
+  /** Publisher discovery document that lists this tool, when available. */
+  sourceUrl?: string;
 }
 
 export interface TrustSignals {
@@ -170,6 +174,8 @@ export interface SearchResult {
   version: string;
   registryType: string | null;
   packageIdentifier: string | null;
+  /** Runnable alternative selected for a primary MCPB package without a remote. */
+  installPackage?: InstallPackage;
   transportType: string | null;
   repositoryUrl: string | null;
   hasRemote: boolean;
@@ -193,6 +199,12 @@ export interface SearchResult {
   capabilityCount: number;
 }
 
+export interface InstallPackage {
+  registryType: 'npm' | 'pypi' | 'oci';
+  packageIdentifier: string;
+  transportType: 'stdio';
+}
+
 /** Server detail returned to MCP clients */
 export interface ServerDetail {
   name: string;
@@ -200,6 +212,8 @@ export interface ServerDetail {
   version: string;
   registryType: string | null;
   packageIdentifier: string | null;
+  /** Runnable alternative selected for a primary MCPB package without a remote. */
+  installPackage?: InstallPackage;
   transportType: string | null;
   repositoryUrl: string | null;
   repositorySource: string | null;
@@ -215,6 +229,8 @@ export interface ServerDetail {
   remoteHeaders: RegistryRemoteHeader[];
   /** False when the selected remote endpoint's header declarations are unavailable or invalid. */
   remoteHeadersKnown?: boolean;
+  /** Authentication explicitly declared by the Official publisher for the selected remote. */
+  remoteAuthentication?: RemoteAuthentication;
   sources: string[];
   useCount: number;
   verified: boolean;

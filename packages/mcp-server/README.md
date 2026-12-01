@@ -178,6 +178,12 @@ Four canonical tools, optimized for AI consumption (typed `outputSchema` +
   `single-source-only`, `missing-repository-url`, `install-method-unclear`.
 - Install metadata: target file path per OS, local process variables or remote
   HTTP headers, `safe_to_autoinstall` and `requires_user_secrets` signals.
+- Search and details estimate install complexity for the method that
+  `get_install_config` selects. A usable remote endpoint takes precedence.
+- When the primary package is MCPB and there is no usable remote endpoint,
+  `get_install_config` uses the first npm, PyPI, or OCI package that declares
+  `stdio` in the Official listing. Search and details expose that package
+  in `installPackage`, and the registry filter uses the primary package type.
 - For a local command, the `env` block carries values, never prose: secrets
   get `<YOUR_VALUE>`, other variables get the registry-published `default`,
   then `placeholder`, then `<VALUE>`. Descriptions stay in the "Required
@@ -203,10 +209,15 @@ Four canonical tools, optimized for AI consumption (typed `outputSchema` +
   remote's header metadata is
   missing, malformed, or does not match its URL, `remoteHeadersKnown` is false,
   `safe_to_autoinstall` is false, and `requires_user_secrets` is null: the
-  remote's authentication requirements need manual verification. A known
+  remote's required headers need manual verification. A known
   empty header list has `remoteHeadersKnown: true` and requires no configured
   header by default. Local-only structured results omit `remoteHeadersKnown`;
   `false` applies only to a selected remote with unknown metadata.
+- When the Official publisher declares OAuth for the selected remote URL,
+  `get_server_details` and `get_install_config` include
+  `remoteAuthentication: "oauth"`. The install instructions describe how to
+  sign in on the selected client. Header metadata and static secret inputs are
+  reported independently of OAuth sign-in.
 - A registry `isSecret` flag is only ever present or absent, and absent means
   unlabelled, not non-secret. Unlabelled variables whose names look like
   credentials (`GITHUB_TOKEN`, `OPENAI_API_KEY`, ...) get an advisory in the

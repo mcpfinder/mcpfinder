@@ -12,6 +12,7 @@ export interface RawEnvelope {
   primarySource: string;
   primary: unknown;
   bySource: Record<string, unknown>;
+  remoteDiscovery?: unknown;
 }
 
 /**
@@ -32,7 +33,12 @@ export function normalizeRawEnvelope(value: unknown, sourceHint: string): RawEnv
       primary = bySource[declaredPrimarySource];
       delete bySource[declaredPrimarySource];
     }
-    return { primarySource: declaredPrimarySource, primary, bySource };
+    return {
+      primarySource: declaredPrimarySource,
+      primary,
+      bySource,
+      ...(legacy.remoteDiscovery === undefined ? {} : { remoteDiscovery: legacy.remoteDiscovery }),
+    };
   }
   if (value === null || value === undefined || !sourceHint) return null;
   return { primarySource: sourceHint, primary: value, bySource: {} };

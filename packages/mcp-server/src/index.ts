@@ -19,9 +19,11 @@ import {
   getServerCount,
   searchServers,
   getServerDetails,
+  getRemoteInstallComplexity,
   listCategories,
   getServersByCategory,
-  buildEnvPlaceholders,
+  buildLocalServerEntry,
+  getBundleInstallGuidance,
   planRemoteHeaders,
   looksLikeCredentialName,
   possibleUnlabeledSecrets,
@@ -227,14 +229,16 @@ const installOutputSchema = {
   server: z.string().optional(),
   platform: z.string().optional(),
   installType: z.string().optional(),
-  // Set when no auto-config exists (installType 'none' or 'unsupported').
+  // Set when no auto-config exists (installType 'none', 'unsupported', or 'mcpb').
   repositoryUrl: z.string().nullable().optional(),
   listingUrl: z.string().nullable().optional(),
+  bundleUrl: z.string().optional(),
   configFilePath: z.record(z.string(), z.string()).optional(),
   config: z.record(z.string(), z.unknown()).optional(),
   envVarsNeeded: z.array(z.record(z.string(), z.unknown())).optional(),
   remoteHeaders: z.array(z.record(z.string(), z.unknown())).optional(),
   remoteHeadersKnown: z.boolean().optional(),
+  remoteAuthentication: z.literal('oauth').optional(),
   safe_to_autoinstall: z.boolean().optional(),
   requires_user_secrets: z.boolean().nullable().optional(),
   possible_unlabeled_secrets: z.array(z.string()).optional(),
@@ -299,7 +303,7 @@ server.registerTool(
       transportType: transportType === 'any' ? undefined : transportType,
       registryType: registryType === 'any' ? undefined : registryType,
       registrySource: registrySource === 'any' ? undefined : registrySource,
-    });
+    }, { preferRemote: true });
 
     if (results.length === 0) {
       return makeTextResponse(
@@ -318,15 +322,17 @@ server.registerTool(
         return (
           `${r.rank}. **${r.name}** (v${r.version || 'n/a'})\n` +
           `   ${r.description}\n` +
-          `   Package: ${r.packageIdentifier || 'N/A'} | Transport: ${r.transportType || 'N/A'}` +
+          `   ${r.installPackage ? 'Primary package' : 'Package'}: ${r.packageIdentifier || 'N/A'} | Transport: ${r.transportType || 'N/A'}` +
+          (r.installPackage ? ` | Install package: ${r.installPackage.packageIdentifier} (${r.installPackage.registryType})` : '') +
           (r.hasRemote ? ' | 🌐 Remote available' : '') +
+          (r.warningFlags.includes('bundle-import-required') ? ' | Manual bundle import required' : '') +
           (badges ? `\n   ${badges}` : '')
         );
       })
       .join('\n\n');
 
     return makeTextResponse(
-      query
+      query.trim()
         ? `Found ${results.length} MCP server(s) for "${query}":\n\n${formatted}\n\nCall get_server_details on the best candidate before recommending or installing it.`
         : `Top ${results.length} MCP servers (Official Registry first, then most recently updated):\n\n${formatted}\n\nCall get_server_details on a candidate before recommending or installing it.`,
       {
@@ -335,6 +341,7 @@ server.registerTool(
           name: r.name,
           packageIdentifier: r.packageIdentifier,
           registryType: r.registryType,
+          ...(r.installPackage ? { installPackage: r.installPackage } : {}),
           transportType: r.transportType,
           hasRemote: r.hasRemote,
           sources: r.sources,
@@ -343,6 +350,7 @@ server.registerTool(
           confidenceBreakdown: r.confidenceBreakdown,
           recommendationReason: r.recommendationReason,
           warningFlags: r.warningFlags,
+          installComplexity: r.installComplexity,
         })),
         next_actions: results.slice(0, 3).map((r) => `get_server_details(name="${r.name}")`),
       },
@@ -385,6 +393,11 @@ server.registerTool(
       });
     }
 
+    const needsBundleImport = detail.warningFlags.includes('bundle-import-required');
+    const installPackage = detail.installPackage;
+    const selectedInstallType = detail.hasRemote ? 'remote'
+      : installPackage?.registryType === 'oci' ? 'docker'
+        : installPackage?.registryType ?? detail.registryType;
     const remotePlan = detail.hasRemote
       ? planRemoteHeaders(detail.remoteHeaders, detail.remoteHeadersKnown === true) : null;
     const selectedSecretCount = remotePlan ? remotePlan.requiredSecretCount : detail.secretCount;
@@ -394,10 +407,7 @@ server.registerTool(
       possibleUnlabeledSecrets: remotePlan.possibleUnlabeledSecrets.length > 0,
     } : detail.trustSignals;
     const selectedInstallComplexity = remotePlan
-      ? remotePlan.requiredSecretCount === null ? 'high'
-        : remotePlan.requiredSecretCount === 0 ? 'low'
-          : remotePlan.requiredSecretCount === 1 ? 'medium' : 'high'
-      : detail.installComplexity;
+      ? getRemoteInstallComplexity(remotePlan.requiredSecretCount) : detail.installComplexity;
     const envSection =
       detail.environmentVariables.length > 0
         ? `\n\n**${detail.hasRemote ? 'Registry environment variable hints (not used for the remote URL)' : 'Environment Variables'}:**\n` +
@@ -411,7 +421,7 @@ server.registerTool(
     const plannedHeaders = remotePlan
       ? [...remotePlan.requiredHeaders, ...remotePlan.optionalHeaders] : [];
     const remoteHeaderSection = remotePlan && !remotePlan.known
-      ? '\n\n**HTTP headers:** Metadata unavailable for this remote URL; verify authentication requirements manually.'
+      ? '\n\n**HTTP headers:** Metadata unavailable for this remote URL. Verify required HTTP headers with the publisher.'
       : remotePlan && plannedHeaders.length > 0
         ? '\n\n**HTTP headers for the selected remote URL:**\n' +
           plannedHeaders.map((h) => {
@@ -465,10 +475,13 @@ server.registerTool(
       `**Version:** ${detail.version || 'N/A'}`,
       `**Status:** ${detail.status}`,
       detail.hasRemote ? '**Default install method:** Remote HTTP' : '',
-      `**Package${detail.hasRemote ? ' (local alternative)' : ''}:** ${detail.packageIdentifier || 'N/A'} (${detail.registryType || 'unknown'})`,
-      `**${detail.hasRemote ? 'Package transport' : 'Transport'}:** ${detail.transportType || 'N/A'}`,
+      needsBundleImport ? '**Install method:** Manual desktop extension import' : '',
+      `**${installPackage ? 'Primary package' : detail.hasRemote ? 'Package (local alternative)' : 'Package'}:** ${detail.packageIdentifier || 'N/A'} (${detail.registryType || 'unknown'})`,
+      installPackage ? `**Default install package:** ${installPackage.packageIdentifier} (${installPackage.registryType})` : '',
+      `**${detail.hasRemote && detail.packageIdentifier ? 'Package transport' : 'Transport'}:** ${(installPackage ? installPackage.transportType : detail.transportType) || 'N/A'}`,
       `**Repository:** ${detail.repositoryUrl || 'N/A'}`,
       detail.hasRemote ? `**Remote URL:** ${detail.remoteUrl}` : '',
+      detail.remoteAuthentication === 'oauth' ? '**Remote authentication:** OAuth sign-in (declared by the publisher).' : '',
       detail.listingUrl ? `**Listing:** ${detail.listingUrl}` : '',
       `**Published:** ${detail.publishedAt || 'N/A'}`,
       `**Updated:** ${detail.updatedAt || 'N/A'}`,
@@ -488,7 +501,7 @@ server.registerTool(
       remoteHeaderSection,
       envSection,
       '',
-      'If this looks acceptable, call get_install_config to generate a client-specific JSON config snippet.',
+      'If this looks acceptable, call get_install_config for client-specific setup guidance.',
     ]
       .filter(Boolean)
       .join('\n');
@@ -500,7 +513,8 @@ server.registerTool(
         registryType: detail.registryType,
         packageIdentifier: detail.packageIdentifier,
         transportType: detail.transportType,
-        selectedInstallType: detail.hasRemote ? 'remote' : detail.registryType,
+        selectedInstallType,
+        ...(installPackage ? { installPackage } : {}),
         repositoryUrl: detail.repositoryUrl,
         remoteUrl: detail.remoteUrl,
         listingUrl: detail.listingUrl,
@@ -522,6 +536,7 @@ server.registerTool(
         environmentVariables: detail.environmentVariables,
         remoteHeaders: plannedHeaders,
         ...(remotePlan ? { remoteHeadersKnown: remotePlan.known } : {}),
+        ...(detail.remoteAuthentication ? { remoteAuthentication: detail.remoteAuthentication } : {}),
         toolsExposed: detail.toolsExposed,
       },
       next_actions: [`get_install_config(name="${detail.name}", platform="claude-desktop")`],
@@ -554,12 +569,13 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
 
   const serverKey = detail.name.includes('/') ? detail.name.split('/').pop() || detail.name : detail.name;
   const envVars = detail.environmentVariables || [];
-  const env = buildEnvPlaceholders(envVars);
   const remotePlan = planRemoteHeaders(detail.remoteHeaders, detail.remoteHeadersKnown === true);
   const platformInfo = CLIENTS[platform];
   // Never hand out a URL on a retired host (see core remote-url.ts), even if an
   // older catalog still has one on the row.
   const remoteUrl = detail.hasRemote ? usableRemoteUrl(detail.remoteUrl) : null;
+  const row = findServerByNameOrSlug(db, name);
+  const local = !remoteUrl && row ? buildLocalServerEntry(row, envVars) : null;
 
   let serverConfig: Record<string, unknown>;
   let installType: string;
@@ -567,40 +583,24 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
   let postInstall = platformInfo.postInstall;
 
   if (remoteUrl) {
-    const row = findServerByNameOrSlug(db, name);
     const transport = row ? remoteTransportForRow(row) : 'http';
-    const remote = buildRemoteServerEntry(platform, serverKey, remoteUrl, transport, remotePlan.headers);
+    const remote = buildRemoteServerEntry(platform, serverKey, remoteUrl, transport, remotePlan.headers, detail.remoteAuthentication);
     serverConfig = remote.entry;
     remoteNotes = remote.notes;
     postInstall = remote.postInstall;
     installType = 'remote';
-  } else if (detail.registryType === 'npm' && detail.packageIdentifier) {
-    serverConfig = { command: 'npx', args: ['-y', detail.packageIdentifier] };
-    if (Object.keys(env).length > 0) serverConfig.env = env;
-    installType = 'npm';
-  } else if (detail.registryType === 'pypi' && detail.packageIdentifier) {
-    serverConfig = { command: 'uvx', args: [detail.packageIdentifier] };
-    if (Object.keys(env).length > 0) serverConfig.env = env;
-    installType = 'pypi';
-  } else if (detail.registryType === 'oci' && detail.packageIdentifier) {
-    serverConfig = {
-      command: 'docker',
-      args: [
-        'run',
-        '-i',
-        ...envVars.flatMap((v) => ['-e', `${v.name}=<YOUR_VALUE>`]),
-        detail.packageIdentifier,
-      ],
-    };
-    installType = 'docker';
+  } else if (local) {
+    serverConfig = local.entry;
+    installType = local.installType;
   } else {
+    const bundle = detail.registryType === 'mcpb' ? getBundleInstallGuidance(detail.packageIdentifier, platform) : null;
     const noPackage = !detail.packageIdentifier;
     const fallbackLines = [
       `# Install ${detail.name} on ${platformInfo.displayName}`,
       '',
-      noPackage
+      bundle?.instructions ?? (noPackage
         ? NO_INSTALL_METHOD_NOTE
-        : `Auto-config is not available for this server (registry type: ${detail.registryType || 'unknown'}).`,
+        : `Auto-config is not available for this server (registry type: ${detail.registryType || 'unknown'}).`),
       '',
       detail.repositoryUrl
         ? `Check the repository for manual install instructions: ${detail.repositoryUrl}`
@@ -608,7 +608,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
     ];
     if (detail.listingUrl) fallbackLines.push(`Directory listing: ${detail.listingUrl}`);
     if (envVars.length > 0) {
-      fallbackLines.push('', '**Required environment variables:**');
+      fallbackLines.push('', bundle ? '**Registry environment variable hints:**' : '**Required environment variables:**');
       for (const v of envVars) {
         fallbackLines.push(
           `- \`${v.name}\`: ${v.description || 'No description'}${v.isSecret ? ' (secret)' : ''}${credentialAdvisory(v)}`,
@@ -618,9 +618,11 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
     return makeTextResponse(fallbackLines.join('\n'), {
       found: true,
       autoInstallable: false,
-      installType: noPackage ? 'none' : 'unsupported',
+      installType: bundle?.bundleUrl ? 'mcpb' : bundle || !noPackage ? 'unsupported' : 'none',
       repositoryUrl: detail.repositoryUrl,
       listingUrl: detail.listingUrl,
+      ...(bundle ? { safe_to_autoinstall: false } : {}),
+      ...(bundle?.bundleUrl ? { bundleUrl: bundle.bundleUrl } : {}),
       possible_unlabeled_secrets: possibleUnlabeledSecrets(envVars),
       warningFlags: detail.warningFlags,
       next_actions: [],
@@ -654,8 +656,8 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
   if (remoteUrl) {
     if (remoteNotes.length > 0) sections.push('', '## Notes', ...remoteNotes);
     if (!remotePlan.known) {
-      sections.push('', '## HTTP authentication',
-        'Header metadata is unavailable for this remote URL. Verify authentication requirements manually before installing.');
+      sections.push('', '## HTTP headers',
+        'Header metadata is unavailable for this remote URL. Verify required HTTP headers before installing.');
     }
     if (remotePlan.requiredHeaders.length > 0) {
       sections.push('', '## Required HTTP headers');
@@ -694,6 +696,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
     envVarsNeeded: remoteUrl ? [] : envVars,
     remoteHeaders: remoteUrl ? [...remotePlan.requiredHeaders, ...remotePlan.optionalHeaders] : [],
     ...(remoteUrl ? { remoteHeadersKnown: remotePlan.known } : {}),
+    ...(remoteUrl && detail.remoteAuthentication ? { remoteAuthentication: detail.remoteAuthentication } : {}),
     safe_to_autoinstall: remoteUrl ? remotePlan.safeToAutoinstall : envVars.length === 0,
     requires_user_secrets: remoteUrl ? remotePlan.requiresUserSecrets : envVars.some((v) => v.isSecret),
     possible_unlabeled_secrets: remoteUrl ? remotePlan.possibleUnlabeledSecrets : possibleUnlabeledSecrets(envVars),
@@ -706,7 +709,7 @@ server.registerTool(
   'get_install_config',
   {
     description:
-      'Use this after get_server_details to generate a client-specific JSON config snippet (claude-desktop, cursor, claude-code, cline, windsurf, or vscode for VS Code\'s native .vscode/mcp.json). Returns paths, local env vars or remote HTTP headers (required and optional), remoteHeadersKnown, restart guidance, and safety flags. Unknown header metadata requires manual verification and sets requires_user_secrets to null.',
+      'Use this after get_server_details to generate a client-specific JSON config snippet (claude-desktop, cursor, claude-code, cline, windsurf, or vscode for VS Code\'s native .vscode/mcp.json), or manual setup guidance for an MCPB desktop extension. Results include paths, local env vars or remote HTTP headers (required and optional), OAuth sign-in guidance when the publisher declares it, restart guidance, and safety flags. Unknown header metadata requires manual verification and sets requires_user_secrets to null.',
     inputSchema: {
       name: z
         .string()

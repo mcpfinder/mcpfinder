@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { SqlParam } from './db.js';
+import { applyDiscoveryKeywords, matchesRemoteDiscovery, readRemoteDiscovery } from './remote-discovery.js';
 import { extractKeywords } from './categories.js';
 import { normalizeRepositoryUrl, repositorySource } from './repository-url.js';
 import { firstUsableRemoteUrl } from './remote-url.js';
@@ -185,23 +186,31 @@ export function mergeServerData(
     String(existing.source || 'unknown'),
   );
   if (mergedEnvelope) {
-    const mergedRawData = JSON.stringify(mergedEnvelope);
-    queueUpdate('raw_data', mergedRawData);
-    const currentKeywords = currentKeywordsFromEnvelope(
-      mergedEnvelope,
-      JSON.stringify([...sourceSet]),
-      incomingSource,
-      existing.keywords,
-    );
-    if (currentKeywords && currentKeywords !== existing.keywords) {
-      queueUpdate('keywords', currentKeywords);
-    }
     if (sourceSet.size > 1) {
       const aggregate = aggregateCurrentFields(mergedEnvelope, sourceSet);
       if (aggregate) {
         for (const [field, value] of Object.entries(aggregate)) queueUpdate(field, value);
       }
     }
+    const card = readRemoteDiscovery(mergedEnvelope);
+    const currentKeywords = currentKeywordsFromEnvelope(
+      mergedEnvelope,
+      JSON.stringify([...sourceSet]),
+      incomingSource,
+      existing.keywords,
+      card?.addedKeywords,
+    );
+    const matchingCard = card && matchesRemoteDiscovery(
+      { ...existing, ...Object.fromEntries(updates) }, mergedEnvelope, card,
+    ) ? card : null;
+    if (!matchingCard) delete mergedEnvelope.remoteDiscovery;
+    if (currentKeywords) {
+      const keywords = JSON.stringify(matchingCard
+        ? applyDiscoveryKeywords(mergedEnvelope, currentKeywords, matchingCard)
+        : currentKeywords);
+      if (keywords !== existing.keywords) queueUpdate('keywords', keywords);
+    }
+    queueUpdate('raw_data', JSON.stringify(mergedEnvelope));
   }
   if (typeof newRow.env_vars === 'string') {
     const mergedEnvVars = exactSourceRefresh
@@ -432,7 +441,8 @@ function currentKeywordsFromEnvelope(
   sourcesJson: unknown,
   incomingSource: string,
   existingKeywordsJson: unknown,
-): string | null {
+  previousDiscoveryKeywords: readonly string[] = [],
+): string[] | null {
   try {
     const parsedSources = JSON.parse(String(sourcesJson || '[]')) as unknown;
     if (!Array.isArray(parsedSources)) return null;
@@ -462,13 +472,14 @@ function currentKeywordsFromEnvelope(
     if (incomplete) {
       const existingKeywords = JSON.parse(String(existingKeywordsJson || '[]')) as unknown;
       if (!Array.isArray(existingKeywords)) return null;
+      const previousDiscovery = new Set(previousDiscoveryKeywords);
       for (const keyword of existingKeywords) {
-        if (typeof keyword !== 'string' || seen.has(keyword)) continue;
+        if (typeof keyword !== 'string' || seen.has(keyword) || previousDiscovery.has(keyword)) continue;
         seen.add(keyword);
         keywords.push(keyword);
       }
     }
-    return JSON.stringify(keywords);
+    return keywords;
   } catch {
     return null;
   }

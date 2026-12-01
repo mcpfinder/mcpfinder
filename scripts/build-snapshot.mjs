@@ -294,6 +294,12 @@ if (!flag('--no-carryover')) {
 // Build-time enrichment passes (skipped with --no-enrich).
 let deprecationStats = null;
 if (!flag('--no-enrich')) {
+  const { enrichAssetFareDiscovery } = await import('./assetfare-discovery.mjs');
+  const discoveredTools = await enrichAssetFareDiscovery(db, {
+    warn: (message) => console.warn(`[build-snapshot] discovery: ${message}`),
+  });
+  console.log(`[build-snapshot] discovery: ${discoveredTools} AssetFare tools`);
+
   // Deprecation flags: npm (fast, no token needed) + GitHub archived
   // (requires GITHUB_TOKEN, otherwise skipped with a stderr note).
   const d0 = Date.now();

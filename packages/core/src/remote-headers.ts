@@ -1,7 +1,8 @@
 /** Registry request headers belong to a remote endpoint, never to `env`. */
-import type { McpServer, RegistryRemoteHeader, RegistryRemoteHeaderVariable } from './types.js';
+import type { McpServer, RegistryRemoteHeader, RegistryRemoteHeaderVariable, RemoteAuthentication } from './types.js';
 import { looksLikeCredentialName } from './credential-hint.js';
 import { parseRawEnvelope, rawPayloadForSource } from './raw-envelope.js';
+import { normalizeRemoteUrlKey, usableRemoteUrl } from './remote-url.js';
 
 type RemoteRow = Pick<McpServer, 'raw_data' | 'source' | 'remote_url'>;
 const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
@@ -15,26 +16,40 @@ function scalar(value: unknown): string | number | boolean | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-/** The Official `remotes[]` entry whose URL exactly matches the row's URL. */
-function selectedOfficialRemote(row: RemoteRow): Record<string, unknown> | null {
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined;
+}
+
+/** The Official server and `remotes[]` entry that declares the row's exact URL. */
+function selectedOfficialRemote(row: RemoteRow) {
   if (!row.remote_url) return null;
   const envelope = parseRawEnvelope(row.raw_data, row.source);
   const payload = envelope ? rawPayloadForSource(envelope, 'official') : null;
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
-  const server = (payload as Record<string, unknown>).server;
-  if (!server || typeof server !== 'object' || Array.isArray(server)) return null;
-  const remotes = (server as Record<string, unknown>).remotes;
-  if (!Array.isArray(remotes)) return null;
-  // A row's URL may come from another registry. Never borrow credentials from
+  const server = record(record(payload)?.server);
+  if (!server || !Array.isArray(server.remotes)) return null;
+  // A row's URL may come from another registry. Never borrow metadata from
   // a nearby Official endpoint with a different URL.
-  const selected = remotes.find((remote) => remote && typeof remote === 'object' &&
-    !Array.isArray(remote) && (remote as Record<string, unknown>).url === row.remote_url);
-  return (selected as Record<string, unknown> | undefined) ?? null;
+  const remote = record(server.remotes.find((remote) => record(remote)?.url === row.remote_url));
+  return remote ? { server, remote } : null;
+}
+
+/** Recognize an explicit method name in the Official publisher's authentication field. */
+export function declaredRemoteAuthenticationForRow(row: RemoteRow): RemoteAuthentication | undefined {
+  const url = usableRemoteUrl(row.remote_url);
+  if (!normalizeRemoteUrlKey(url)) return undefined;
+  const server = selectedOfficialRemote(row)?.server;
+  const publisher = record(record(server?._meta)?.['io.modelcontextprotocol.registry/publisher-provided']);
+  const auth = publisher?.authentication;
+  // Publishers can append localized instructions after the method name.
+  const method = typeof auth === 'string' ? auth.split(/[;；:：]/, 1)[0] : record(auth)?.type;
+  return typeof method === 'string' && /^oauth(?:\s*2(?:\.[01])?)?$/i.test(method.trim())
+    ? 'oauth' : undefined;
 }
 
 /** Exact Official endpoint; null means metadata cannot be verified. */
 export function selectedRemoteHeaderDeclarations(row: RemoteRow): unknown[] | null {
-  const selected = selectedOfficialRemote(row);
+  const selected = selectedOfficialRemote(row)?.remote;
   if (!selected) return null;
   const headers = selected.headers;
   if (headers === undefined) return [];
@@ -43,12 +58,19 @@ export function selectedRemoteHeaderDeclarations(row: RemoteRow): unknown[] | nu
 
 export type RemoteTransport = 'http' | 'sse';
 
+/** Catalog transport declared for the selected, usable endpoint. */
+export function declaredRemoteTransportForRow(row: RemoteRow): 'streamable-http' | 'sse' | null {
+  if (!usableRemoteUrl(row.remote_url)) return null;
+  const type = selectedOfficialRemote(row)?.remote.type;
+  return type === 'streamable-http' || type === 'sse' ? type : null;
+}
+
 /**
  * Transport of the row's remote URL: the selected Official remote's `type`
  * when published, otherwise inferred from a URL path ending in `/sse`.
  */
 export function remoteTransportForRow(row: RemoteRow): RemoteTransport {
-  const type = selectedOfficialRemote(row)?.type;
+  const type = declaredRemoteTransportForRow(row);
   if (type === 'sse') return 'sse';
   if (type === 'streamable-http') return 'http';
   try {

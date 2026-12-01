@@ -1,5 +1,17 @@
 # Changelog — @mcpfinder/core
 
+## 2.0.6 — 2026-12-01
+
+### Fixed
+- Client configs preserve fixed positional arguments published for the selected npm, PyPI or OCI package. (#26)
+- Search and details recognize the selected Official remote's declared transport, including in older snapshots. (#69)
+- Search matches Han phrases inside unspaced text. Empty queries browse, and unmatched queries return no results. (#70)
+- MCPB-only entries report manual bundle import. Usable HTTPS bundles get Claude Desktop import guidance. (#71)
+- Client guidance recognizes the publisher's explicit OAuth declaration for the selected endpoint. (#76)
+
+### Added
+- The AssetFare snapshot pilot indexes the publisher's discovery cards and shows the MCP card as the source of tool summaries. (#17)
+
 ## 2.0.5 — 2026-11-24
 
 ### Fixed

@@ -119,7 +119,7 @@ Preferred workflow:
 | --- | --- | --- |
 | `search_mcp_servers` | Search by keyword, technology, or use case | First step when a capability is missing |
 | `get_server_details` | Inspect metadata, trust signals, tools, warnings, local env vars, and remote HTTP headers | Before recommending or installing |
-| `get_install_config` | Generate a JSON config snippet for a target client | After selecting a server |
+| `get_install_config` | Generate a client config or provide manual desktop extension import guidance | After selecting a server |
 | `browse_categories` | Single-call category browser (omit `category` to list; pass `category` for top servers) | Domain-driven discovery |
 
 ## What MCPfinder Returns
@@ -134,6 +134,15 @@ MCPfinder is intentionally optimized for agent consumption.
 - Warning flags: stale projects, missing repository URL, unclear install path, single-source-only
 - Install metadata: config snippet, target file paths, local process variables or remote HTTP headers, credential requirements, restart instructions
 
+Servers published only as MCPB desktop extensions carry the
+`bundle-import-required` warning in search and details. For Claude Desktop,
+`get_install_config` returns the published HTTPS `.mcpb` link as `bundleUrl`
+when the URL is usable. The response sets `autoInstallable` and
+`safe_to_autoinstall` to false. The user imports the file using the
+[Claude Desktop custom extension installer](https://support.claude.com/en/articles/10949351-getting-started-with-local-mcp-servers-on-claude-desktop).
+For other clients or an unusable download URL, the response points to the
+repository or directory listing when available.
+
 For local command servers, `env` configures the launched process. For remote
 HTTP servers, request headers authenticate the selected endpoint; registry env
 vars are never added to a remote entry (in Claude Desktop's `mcp-remote`
@@ -144,6 +153,9 @@ optional headers separately. An optional API key therefore does not block a
 server's OAuth sign-in path when the client supports it. The server's published
 header template or instructions determine whether a value needs a prefix such
 as `Bearer`; the generator does not assume one from `Authorization` alone.
+When the Official publisher declares OAuth for the selected remote URL,
+details report `remoteAuthentication: "oauth"` and the generated setup
+guidance explains how to sign in on the chosen client.
 
 Remote entries follow each client's own format: Cursor `{url, headers}`,
 Claude Code `{type: "http"|"sse", url, headers}` (plus the equivalent
@@ -158,6 +170,11 @@ via `env` (and `--allow-http` for plain-HTTP URLs); for servers that need no hea
 → Connectors → *Add custom connector* instead.
 
 ## Ranking and Recommendation
+
+Search and server details report a package's transport when a package is listed.
+For remote-only servers, they report the Official Registry transport declared
+for the selected URL. The transport filter uses the same value for both text
+search and browsing with an empty query, including on existing snapshots.
 
 Search ranking uses:
 
@@ -646,12 +663,13 @@ from AI agents consuming the tool surface.
   removes an entire class of blocker. Plan: port the MCP SDK streamable-http
   transport into `api-worker/`, re-use the same snapshot-backed database via
   R2 + Durable Objects, gate with a lightweight rate limit.
-- **Capability-count enrichment for non-Glama rows.** `capabilityCount` is
-  currently 0 for most Official rows because those upstreams don't
-  publish tool manifests in list responses. Plan: during the snapshot build,
-  probe the downstream server's README or, for npm packages, parse the tarball's
-  `package.json` for an `mcp.tools` hint; surface per-row confidence in the
-  extracted list.
+- **Publisher capability metadata.** The snapshot builder pilots this for
+  the Official AssetFare listing at `https://api.assetfare.dev/mcp`. It reads
+  AssetFare's public, version-matched MCP card for tool names and descriptions
+  and its A2A card for skill names and tags. These phrases contribute to full-text
+  search. Tool summaries include their `sourceUrl`, and the A2A skills contribute
+  search terms only. If a card is unavailable, the snapshot build continues.
+  [AssetFare discovery documentation](https://github.com/assetfare/assetfare-mcp#discovery)
 - **CI automation for npm + Registry publish.** Today the release playbook
   (`docs/publish-playbook.md`) is manual and consumes a fresh OTP per package.
   Plan: move to GitHub Actions with NPM automation tokens and a committed

@@ -7,9 +7,11 @@ the local stdio server installed via `npx -y @mcpfinder/server`.
 
 ## Endpoints
 
+- `GET /api` and `GET /api/` — HTML info page listing the support endpoints below. Both spellings are registered in `src/index.ts`. The slashless form (also with a query string) reaches this Worker through the route `mcpfinder.dev/api*` in `wrangler.toml`. The former route `mcpfinder.dev/api/*` required the literal `/api/` prefix, so it missed slashless `/api`. An exact route `mcpfinder.dev/api` would not do either, because route matching includes the query string and it would miss `/api?query`. Note that `mcpfinder.dev/api*` also sends other paths starting with `/api` (e.g. `/api-docs`) to this Worker, which answers them with a plain 404.
 - `GET /api/v1/snapshot/manifest.json` — metadata for the latest published SQLite snapshot
 - `GET /api/v1/snapshot/data.sqlite.gz?sha=<sha256>` — exact immutable SQLite snapshot selected by the manifest
 - `GET /api/v1/snapshot/data.sqlite.gz` — durable current fallback, also compatible with older manifests
+- `GET /api/v1/snapshot/data.sqlite.br?sha=<brotli sha256>` — brotli copy of the snapshot; `sha` is required and comes from the manifest's `brotli` block
 - `GET /.well-known/mcp-registry-auth` — served elsewhere for MCP Registry publisher proof
 
 ## Running locally

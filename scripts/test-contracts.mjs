@@ -93,4 +93,28 @@ for (const rule of redirectRules) {
   );
 }
 
+// api-worker: the bare /api info page must stay reachable. Hono matches trailing
+// slashes strictly, so both /api and /api/ need a handler, and the Cloudflare
+// route `mcpfinder.dev/api*` covers the whole /api namespace, including slashless
+// /api (missed by the former /api/*) and /api?query (missed by an exact /api route,
+// because route matching includes the query string).
+const apiWorkerSource = await readFile(resolve(root, 'api-worker/src/index.ts'), 'utf8');
+const apiWorkerConfig = await readFile(resolve(root, 'api-worker/wrangler.toml'), 'utf8');
+for (const path of ['/api', '/api/']) {
+  assert.ok(
+    apiWorkerSource.includes(`app.get('${path}', apiInfoPage)`),
+    `api-worker/src/index.ts should serve the info page at ${path}`,
+  );
+}
+const apiWorkerRoutePatterns = [...apiWorkerConfig.matchAll(/pattern\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+assert.deepEqual(
+  apiWorkerRoutePatterns,
+  ['mcpfinder.dev/api*'],
+  'api-worker/wrangler.toml should route exactly "mcpfinder.dev/api*" to mcp-api-worker',
+);
+assert.ok(
+  !/window\.location|Redirecting to/.test(apiWorkerSource),
+  'api-worker info page should not auto-redirect visitors away',
+);
+
 console.log('contract checks passed');

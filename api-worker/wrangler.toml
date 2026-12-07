@@ -10,8 +10,13 @@ compatibility_date = "2024-11-05"
 # This Worker serves support APIs and snapshot endpoints only.
 # NOTE: top-level keys (like `routes`) MUST come before any [[table]] headers,
 # otherwise TOML parses them into the last section (causes wrangler warning).
+# One route covers the whole /api namespace, including slashless /api and /api?query.
+# The former mcpfinder.dev/api/* required the literal "/api/" prefix, so it missed
+# slashless /api. An exact mcpfinder.dev/api route would not do either: route matching
+# includes the query string, so it would miss /api?query. Side effect: paths like /api-docs or /apis also reach this Worker and
+# get its plain 404. Do not add landing pages under an /api* prefix without changing this.
 routes = [
-  { pattern = "mcpfinder.dev/api/*", zone_name = "mcpfinder.dev" }  # Support + snapshot API endpoints
+  { pattern = "mcpfinder.dev/api*", zone_name = "mcpfinder.dev" }  # Support + snapshot API endpoints + /api info page
 ]
 
 # This Worker is request-only. Keeping an explicit empty list makes

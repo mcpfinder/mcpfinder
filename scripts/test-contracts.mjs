@@ -95,8 +95,8 @@ for (const rule of redirectRules) {
 
 // api-worker: the bare /api info page must stay reachable. Hono matches trailing
 // slashes strictly, so both /api and /api/ need a handler, and the Cloudflare
-// route `mcpfinder.dev/api/*` does not match slashless /api (route matching
-// includes the query string, so the extra route ends in a wildcard).
+// route `mcpfinder.dev/api*` covers the whole /api namespace, including slashless
+// /api and /api?query (route matching includes the query string).
 const apiWorkerSource = await readFile(resolve(root, 'api-worker/src/index.ts'), 'utf8');
 const apiWorkerConfig = await readFile(resolve(root, 'api-worker/wrangler.toml'), 'utf8');
 for (const path of ['/api', '/api/']) {
@@ -105,12 +105,12 @@ for (const path of ['/api', '/api/']) {
     `api-worker/src/index.ts should serve the info page at ${path}`,
   );
 }
-for (const pattern of ['mcpfinder.dev/api/*', 'mcpfinder.dev/api*']) {
-  assert.ok(
-    apiWorkerConfig.includes(`pattern = "${pattern}"`),
-    `api-worker/wrangler.toml should route "${pattern}" to mcp-api-worker`,
-  );
-}
+const apiWorkerRoutePatterns = [...apiWorkerConfig.matchAll(/pattern\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+assert.deepEqual(
+  apiWorkerRoutePatterns,
+  ['mcpfinder.dev/api*'],
+  'api-worker/wrangler.toml should route exactly "mcpfinder.dev/api*" to mcp-api-worker',
+);
 assert.ok(
   !/window\.location|Redirecting to/.test(apiWorkerSource),
   'api-worker info page should not auto-redirect visitors away',

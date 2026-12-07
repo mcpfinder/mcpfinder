@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
 import { getSnapshotManifest, getSnapshotData, getSnapshotBrotliData } from './endpoints/snapshot';
-import { Bindings } from './types';
+import { AppContext, Bindings } from './types';
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -41,7 +41,7 @@ app.get('/', (c) =>
   ),
 );
 
-app.get('/api', (c) => {
+const apiInfoPage = (c: AppContext) => {
   const html = `
 <!DOCTYPE html>
 <html lang="en">
@@ -130,7 +130,11 @@ app.get('/api', (c) => {
 </html>`;
   
   return c.html(html);
-});
+};
+
+// Serve the info page with and without the trailing slash.
+app.get('/api', apiInfoPage);
+app.get('/api/', apiInfoPage);
 
 export default {
 	fetch: app.fetch.bind(app),

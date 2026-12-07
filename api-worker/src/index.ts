@@ -48,7 +48,7 @@ const apiInfoPage = (c: AppContext) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MCPfinder API - Invalid Usage</title>
+  <title>MCPfinder API</title>
   <style>
     body { 
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; 
@@ -86,11 +86,6 @@ const apiInfoPage = (c: AppContext) => {
       font-family: 'Monaco', monospace;
       font-size: 0.9rem;
     }
-    .redirect-info {
-      font-size: 0.9rem;
-      opacity: 0.8;
-      margin-top: 2rem;
-    }
   </style>
 </head>
 <body>
@@ -105,27 +100,8 @@ const apiInfoPage = (c: AppContext) => {
     </div>
     <p>Take both <code>sha</code> values from the manifest; <code>data.sqlite.br</code> requires one, and is only published when the manifest carries a <code>brotli</code> block.</p>
     
-    <p>For full documentation and examples, visit our main website.</p>
-    
-    <div class="redirect-info">
-      Redirecting to mcpfinder.dev in <span id="countdown">2</span> seconds...
-    </div>
+    <p>For full documentation and examples, visit <a href="https://mcpfinder.dev" style="color: #22d3ee;">mcpfinder.dev</a>.</p>
   </div>
-  
-  <script>
-    let countdown = 2;
-    const countdownEl = document.getElementById('countdown');
-    
-    const timer = setInterval(() => {
-      countdown--;
-      countdownEl.textContent = countdown;
-      
-      if (countdown <= 0) {
-        clearInterval(timer);
-        window.location.href = 'https://mcpfinder.dev';
-      }
-    }, 1000);
-  </script>
 </body>
 </html>`;
   

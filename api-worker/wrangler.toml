@@ -12,7 +12,7 @@ compatibility_date = "2024-11-05"
 # otherwise TOML parses them into the last section (causes wrangler warning).
 routes = [
   { pattern = "mcpfinder.dev/api/*", zone_name = "mcpfinder.dev" },  # Support + snapshot API endpoints
-  { pattern = "mcpfinder.dev/api", zone_name = "mcpfinder.dev" }  # Slashless /api info page (api/* does not match it)
+  { pattern = "mcpfinder.dev/api*", zone_name = "mcpfinder.dev" }  # Slashless /api info page incl. ?query (route matching includes the query string; api/* misses both)
 ]
 
 # This Worker is request-only. Keeping an explicit empty list makes

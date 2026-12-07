@@ -96,7 +96,8 @@ for (const rule of redirectRules) {
 // api-worker: the bare /api info page must stay reachable. Hono matches trailing
 // slashes strictly, so both /api and /api/ need a handler, and the Cloudflare
 // route `mcpfinder.dev/api*` covers the whole /api namespace, including slashless
-// /api and /api?query (route matching includes the query string).
+// /api (missed by the former /api/*) and /api?query (missed by an exact /api route,
+// because route matching includes the query string).
 const apiWorkerSource = await readFile(resolve(root, 'api-worker/src/index.ts'), 'utf8');
 const apiWorkerConfig = await readFile(resolve(root, 'api-worker/wrangler.toml'), 'utf8');
 for (const path of ['/api', '/api/']) {

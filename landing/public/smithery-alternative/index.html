@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smithery Alternatives After the Oct 31 Shutdown | MCPfinder</title>
-  <meta name="description" content="Smithery says its MCP proxy shut down on 31 October 2026. Find MCP servers and their official URLs with MCPfinder.">
+  <meta name="description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
   <meta name="author" content="Coder AI">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mcpfinder.dev/smithery-alternative/">
@@ -17,7 +17,7 @@
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mcpfinder.dev/smithery-alternative/">
   <meta property="og:title" content="Smithery Alternatives for MCP Server Discovery | MCPfinder">
-  <meta property="og:description" content="Smithery says its MCP proxy shut down on 31 October 2026. Find MCP servers and their official URLs with MCPfinder.">
+  <meta property="og:description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
   <meta property="og:image" content="https://mcpfinder.dev/og-image.png">
   <meta property="og:site_name" content="MCPfinder">
   <meta property="og:locale" content="en_US">
@@ -25,7 +25,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@coderaidev">
   <meta name="twitter:title" content="Smithery Alternatives for MCP Server Discovery | MCPfinder">
-  <meta name="twitter:description" content="Smithery says its MCP proxy shut down on 31 October 2026. Find MCP servers and their official URLs with MCPfinder.">
+  <meta name="twitter:description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
   <meta name="twitter:image" content="https://mcpfinder.dev/og-image.png">
 
   <script type="application/ld+json">
@@ -59,6 +59,14 @@
       "acceptedAnswer": {
         "@type": "Answer",
         "text": "According to Smithery’s announcement (smithery.ai/future, checked 2026-10-31), server URLs on run.tools and server.smithery.ai, the Smithery API, Connect, Toolbox, accounts, API keys, the CLI and the SDKs would stop working on 31 October 2026. smithery.ai stays online as a public, non-proxied directory, now powered by Arcade.dev. Update, 13 November 2026: the announcement page now says the MCP proxy and managed identity shut down on October 31."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "What can I use instead of Smithery to find MCP servers?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "For discovery, ask your agent to search through MCPfinder (Official MCP Registry and Glama in one index) or browse the Official MCP Registry, Glama, mcp.so and PulseMCP directly; they are compared on the “MCP server directories compared” page. Smithery’s own advice is to use the vendor’s official MCP URL instead of a run.tools or server.smithery.ai URL. For hosting or managed OAuth you need a separate service, because MCPfinder does neither."
       }
     },
     {
@@ -249,6 +257,14 @@
     .card code, .step code {
       background: rgba(212, 255, 0, 0.1); padding: 2px 4px; color: var(--accent); font-size: 0.8rem;
     }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); margin-top: 24px; }
+    table.cmp { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    table.cmp th, table.cmp td { text-align: left; vertical-align: top; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+    table.cmp th { color: var(--accent); font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.7rem; }
+    table.cmp td { color: var(--text-secondary); }
+    table.cmp td strong { color: var(--text-primary); }
+    table.cmp a { text-decoration: underline; }
+    table.cmp code { background: rgba(212, 255, 0, 0.1); padding: 2px 4px; color: var(--accent); }
     @media (max-width: 768px) {
       .card-grid, .steps { grid-template-columns: 1fr; }
       .nav-links a:not(.nav-cta) { display: none; }
@@ -301,11 +317,33 @@
         <li><strong>Stays:</strong> smithery.ai as a public, non-proxied directory of MCP servers, now powered by Arcade.dev, with a curated set of verified servers whose pages show direct MCP URLs.</li>
         <li><strong>Smithery&rsquo;s advice:</strong> switch to the vendor&rsquo;s official MCP URL instead of a run.tools or server.smithery.ai URL.</li>
       </ul>
-      <p><strong>Update, 13 November 2026:</strong> the announcement page now says Smithery&rsquo;s MCP proxy and managed identity &ldquo;shut down on October 31&rdquo;, and the run.tools and server.smithery.ai home pages now redirect to smithery.ai/servers.</p>
+      <p><strong>Update, 13 November 2026:</strong> the announcement page now says Smithery&rsquo;s MCP proxy and managed identity &ldquo;shut down on October 31&rdquo;, and the run.tools and server.smithery.ai home pages now redirect to smithery.ai/servers. Re-checked 7 December 2026: the announcement is unchanged.</p>
     </div>
   </div>
 </section>
 
+<section>
+  <div class="container">
+    <div class="section-label">COMPARE</div>
+    <h2 class="section-title">Smithery after 31 October vs MCPfinder</h2>
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead><tr><th>Capability</th><th>Smithery, as announced at <a href="https://smithery.ai/future" target="_blank" rel="noopener">smithery.ai/future</a> (checked 7 December 2026)</th><th>MCPfinder</th></tr></thead>
+        <tbody>
+        <tr><td><strong>Public MCP directory</strong></td><td>Stays online as a non-proxied directory, now powered by Arcade.dev, with a curated set of verified servers.</td><td>No website to browse. Your agent searches the Official MCP Registry and Glama in one index.</td></tr>
+        <tr><td><strong>run.tools and server.smithery.ai URLs</strong></td><td>Announced to stop on 31 October 2026.</td><td>Not used. Install configs carry the server&rsquo;s own package command or remote URL from its registry entry.</td></tr>
+        <tr><td><strong>API, CLI and SDKs</strong></td><td>Announced to stop on 31 October 2026; Smithery said current versions would be marked deprecated.</td><td><code>npx -y @mcpfinder/server</code>, no API key.</td></tr>
+        <tr><td><strong>Accounts and API keys</strong></td><td>Announced to stop on 31 October 2026.</td><td>None needed.</td></tr>
+        <tr><td><strong>Hosted proxy, Connect and managed OAuth</strong></td><td>Smithery says its MCP proxy and managed identity shut down on 31 October 2026; Connect and Toolbox were announced to stop the same day.</td><td>Not offered: MCPfinder does not host servers or manage identity.</td></tr>
+        <tr><td><strong>Price</strong></td><td>Per Smithery: paid plans cancelled going forward and charges since 5 August being refunded.</td><td>Free and open source (AGPL-3.0-or-later).</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose" style="margin-top:24px">
+      <p>Looking for other places to browse? The Official MCP Registry, Glama, mcp.so and PulseMCP are compared in <a href="/mcp-server-directories/">MCP server directories compared</a>. For how to search them and what to check before you install, read the <a href="/how-to-find-mcp-servers/">MCP server discovery guide</a>.</p>
+    </div>
+  </div>
+</section>
 <section>
   <div class="container">
     <div class="section-label">WHAT MCPFINDER COVERS</div>
@@ -313,7 +351,7 @@
     <div class="card-grid">
       <div class="card">
         <h3>Covered: search</h3>
-        <p>Your agent calls <code>search_mcp_servers</code> over one index built from the Official MCP Registry and Glama (over 100,000 servers in the October 2026 snapshot).</p>
+        <p>Your agent calls <code>search_mcp_servers</code> over one index built from the Official MCP Registry and Glama (over 160,000 servers in the 7 December 2026 <a href="/api/v1/snapshot/manifest.json">snapshot manifest</a>).</p>
       </div>
       <div class="card">
         <h3>Covered: direct install config</h3>
@@ -363,6 +401,10 @@
     <div class="faq-item">
       <div class="faq-q">What did Smithery announce for 31 October 2026?</div>
       <div class="faq-a">According to Smithery’s announcement (smithery.ai/future, checked 2026-10-31), server URLs on run.tools and server.smithery.ai, the Smithery API, Connect, Toolbox, accounts, API keys, the CLI and the SDKs would stop working on 31 October 2026. smithery.ai stays online as a public, non-proxied directory, now powered by Arcade.dev. Update, 13 November 2026: the announcement page now says the MCP proxy and managed identity shut down on October 31.</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">What can I use instead of Smithery to find MCP servers?</div>
+      <div class="faq-a">For discovery, ask your agent to search through MCPfinder (Official MCP Registry and Glama in one index) or browse the Official MCP Registry, Glama, mcp.so and PulseMCP directly; they are compared on the &ldquo;MCP server directories compared&rdquo; page. Smithery&rsquo;s own advice is to use the vendor&rsquo;s official MCP URL instead of a run.tools or server.smithery.ai URL. For hosting or managed OAuth you need a separate service, because MCPfinder does neither.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Is MCPfinder a drop-in replacement for Smithery?</div>

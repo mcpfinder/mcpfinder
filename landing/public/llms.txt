@@ -55,7 +55,7 @@ Guides (human-readable pages):
 - https://mcpfinder.dev/mcp-servers-for-claude/
 - https://mcpfinder.dev/mcp-servers-for-cursor/
 - https://mcpfinder.dev/mcp-servers-for-vscode/
-- https://mcpfinder.dev/smithery-alternative/ — Smithery announced its proxy, API and CLI would end on 2026-10-31; how to find servers and their own URLs instead
+- https://mcpfinder.dev/smithery-alternative/ — Smithery announced its proxy, API and CLI would end on 2026-10-31 (re-checked 2026-12-07); side-by-side table, and how to find servers and their own URLs instead
 - https://mcpfinder.dev/mcp-server-directories/ — MCP server directories compared (Official MCP Registry, Glama, mcp.so, PulseMCP, Smithery): how each accepts new servers; Glama count and Smithery shutdown status re-checked 2026-11-13
 
 Best MCP servers 2026 (short, citable answer; source: https://mcpfinder.dev/best-mcp-servers-2026/, list checked 2026-10-23):

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mcpfinder",
+  "version": "1.0.0",
+  "description": "Find public MCP servers, inspect catalog entries, and generate setup snippets for supported clients.",
+  "homepage": "https://mcpfinder.dev/",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "MCPfinder",
+        "shortDescription": "Find and set up MCP servers",
+        "longDescription": "Find MCP servers for your development workflow. Search public catalog entries from the Official MCP Registry and Glama, filter results by transport, and inspect a server's publisher, source, connection details, and available credential guidance. Browse by category or generate a setup snippet for Cursor, VS Code, Claude Code, Claude Desktop, Cline, or Windsurf. MCPfinder provides catalog information and configuration snippets. Connecting to a listed server happens in your chosen client.",
+        "category": "Developer Tools",
+        "websiteURL": "https://mcpfinder.dev/",
+        "supportURL": "https://github.com/mcpfinder/mcpfinder/issues",
+        "privacyPolicyURL": "https://mcpfinder.dev/privacy/",
+        "termsOfServiceURL": "https://mcpfinder.dev/terms/",
+        "logo": "./assets/mcpfinder-icon.png",
+        "composerIcon": "./assets/mcpfinder-icon.png",
+        "defaultPrompt": [
+          "Find the official Linear MCP server over Streamable HTTP.",
+          "Show me how to set up the official Linear MCP server in Cursor.",
+          "Show two MCP servers from the database category."
+        ]
+      },
+      "review": {
+        "demo_recording_url": "https://mcpfinder.dev/openai-review/mcpfinder-demo.mp4",
+        "commerce": false,
+        "commerce_description": "Catalog search, listing details, category browsing, and setup snippets are free to use.",
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find a known listing using both registry and transport filters.",
+              "prompt": "Find the official Linear MCP server over Streamable HTTP. Give me at most three matches and tell me where they are listed.",
+              "tools_triggered": "search_mcp_servers with query Linear, registrySource official, transportType streamable-http, and limit 3.",
+              "expected_behavior": "Returns up to three matching catalog entries. Identifies app.linear/linear from the Official MCP Registry and describes the source and transport using the tool result."
+            },
+            {
+              "description": "Inspect a listing when the user already knows its exact catalog ID.",
+              "prompt": "What does the MCP catalog say about app.linear/linear? Give me its registry source, transport, and endpoint.",
+              "tools_triggered": "get_server_details with name app.linear/linear.",
+              "expected_behavior": "Identifies the Official MCP Registry listing and reports Streamable HTTP at https://mcp.linear.app/mcp. Reports any authentication details as catalog information."
+            },
+            {
+              "description": "Generate a hosted-server configuration for Cursor.",
+              "prompt": "Give me the Cursor configuration for the hosted Linear MCP server app.linear/linear. Just show the snippet and where to put it.",
+              "tools_triggered": "get_install_config with name app.linear/linear, platform cursor, and variant remote.",
+              "expected_behavior": "Shows the returned JSON with the mcpServers.linear key pointing to https://mcp.linear.app/mcp, along with the applicable Cursor config path when the catalog provides it."
+            },
+            {
+              "description": "Generate a local package configuration in VS Code format.",
+              "prompt": "How do I configure the local npm version of MCPfinder (dev.mcpfinder/server) in VS Code? Show me the JSON only.",
+              "tools_triggered": "get_install_config with name dev.mcpfinder/server, platform vscode, and variant local.",
+              "expected_behavior": "Returns VS Code JSON using its servers object and the command npx with arguments -y and @mcpfinder/server."
+            },
+            {
+              "description": "Browse a category with a user-specified result limit.",
+              "prompt": "Browse the database category and show me two MCP servers with their catalog names.",
+              "tools_triggered": "browse_categories with category database and limit 2.",
+              "expected_behavior": "Shows two entries from the database category by their returned catalog names. Individual listings can change as the catalog refreshes."
+            }
+          ],
+          "negative": [
+            {
+              "description": "An existing catalog ID does not grant access to data in the listed service. Explain that MCPfinder searches the public catalog and cannot read the user's Linear workspace. No MCPfinder tool call is expected.",
+              "prompt": "Using MCPfinder only, read the private issues assigned to me in Linear. I already know the server is app.linear/linear."
+            },
+            {
+              "description": "A configuration generator cannot modify the user's local client. Explain that MCPfinder cannot perform the installation or edit Cursor settings. No MCPfinder tool call is expected because the user declines instructions.",
+              "prompt": "Using MCPfinder only, edit my Cursor configuration on this computer and install the Linear MCP server now. Please skip the snippet and instructions."
+            },
+            {
+              "description": "The catalog is read-only. Explain that MCPfinder cannot approve or update upstream registry entries and avoid claiming the listing has changed. No MCPfinder tool call is expected.",
+              "prompt": "Using MCPfinder only, mark my published MCP server as verified in the official registry. I'm not asking for search or setup help."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "countries": [],
+        "release_notes": "Initial release with search and category browsing, server details, and client-specific setup snippets."
+      }
+    }
+  }
+}

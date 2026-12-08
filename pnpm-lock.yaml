@@ -42,9 +42,15 @@ importers:
 
   api-worker:
     dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.32.2
+        version: 1.32.2(zod@3.25.76)
       hono:
         specifier: ^4.13.21
         version: 4.13.21
+      zod:
+        specifier: ^3.23.8
+        version: 3.25.76
     devDependencies:
       '@types/node':
         specifier: 22.20.1

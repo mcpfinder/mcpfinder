@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { HTTPException } from 'hono/http-exception';
+import { handleMcp } from './endpoints/mcp';
 import { getSnapshotManifest, getSnapshotData, getSnapshotBrotliData } from './endpoints/snapshot';
 import { AppContext, Bindings } from './types';
 
@@ -25,7 +26,7 @@ apiV1.get('/snapshot/data.sqlite.br', getSnapshotBrotliData);
 const deprecatedMcpHandler = (c: any) => {
   return c.json({
     error: 'Deprecated',
-    message: 'The HTTP MCP endpoint at /mcp is deprecated to prevent API fragmentation. Please use the local stdio server via `npx -y @mcpfinder/server` to access the full toolset. See https://mcpfinder.dev for details.',
+    message: 'This legacy MCP route is retired. Use https://mcpfinder.dev/mcp for Streamable HTTP or run `npx -y @mcpfinder/server` for local stdio.',
   }, 410);
 };
 
@@ -33,11 +34,15 @@ apiV1.all('/mcp', deprecatedMcpHandler);
 apiV1.all('/mcp/sse', deprecatedMcpHandler);
 
 app.route('/api/v1', apiV1);
-app.all('/mcp', deprecatedMcpHandler);
+app.all('/mcp', async (c) => {
+  const response = await handleMcp(c.req.raw, c.env.CATALOG, c.env.MCP_RATE_LIMIT);
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+});
 
 app.get('/', (c) =>
   c.text(
-    'MCPfinder support endpoints. The canonical MCP interface is the local stdio server via `npx -y @mcpfinder/server`.',
+    'MCPfinder support endpoints. Use /mcp for Streamable HTTP or run `npx -y @mcpfinder/server` for local stdio.',
   ),
 );
 
@@ -91,7 +96,7 @@ const apiInfoPage = (c: AppContext) => {
 <body>
   <div class="container">
     <h1>MCPfinder Support API</h1>
-    <p>This Worker serves support endpoints only. Use the local stdio server via <code>npx -y @mcpfinder/server</code> for MCPfinder itself.</p>
+    <p>Use <code>https://mcpfinder.dev/mcp</code> for Streamable HTTP or run <code>npx -y @mcpfinder/server</code> for local stdio.</p>
     
     <div class="api-examples">
       <code>GET /api/v1/snapshot/manifest.json</code>

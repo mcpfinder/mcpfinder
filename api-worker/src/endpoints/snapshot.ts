@@ -41,7 +41,7 @@ const currentProofCache = createSnapshotProofCache({
 function r2(c: AppContext): R2Bucket | null {
   // Generated types require the binding, while this guard keeps a misconfigured
   // runtime deployment controlled instead of throwing before returning 503.
-  return (c.env as Partial<Cloudflare.Env> | undefined)?.MCP_DB_SNAPSHOTS ?? null;
+  return c.env?.MCP_DB_SNAPSHOTS ?? null;
 }
 
 export async function getSnapshotManifest(c: AppContext) {

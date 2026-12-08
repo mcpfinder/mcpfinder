@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const dir = mkdtempSync(join(tmpdir(), 'mcpf-categories-test-'));
 process.env.MCPFINDER_DATA_DIR = dir;
 
 const {
   initDatabase, categorizeServer, assignCategories, getServersByCategory, listCategories,
-  syncOfficialRegistry, syncGlamaRegistry,
+  syncOfficialRegistry, syncGlamaRegistry, updateSyncLog,
 } =
   await import('../packages/core/dist/index.js');
 
@@ -62,6 +64,31 @@ assert.deepEqual(getServersByCategory(db, 'no-such-category'), []);
 assert.deepEqual(getServersByCategory(db, 'other').map((r) => r.name), ['acme/tsunami']);
 assert.deepEqual(listCategories(db).map((c) => c.name).sort(), ['communication', 'database', 'other']);
 assert.deepEqual(listCategories(db).find((c) => c.name === 'other'), { name: 'other', count: 1, keywords: [] });
+
+// The SDK client validates the wire response against the advertised schema.
+const requireFromServer = createRequire(new URL('../packages/mcp-server/package.json', import.meta.url));
+const { Client } = requireFromServer('@modelcontextprotocol/sdk/client/index.js');
+const { StdioClientTransport } = requireFromServer('@modelcontextprotocol/sdk/client/stdio.js');
+const client = new Client({ name: 'category-check', version: '1.0.0' });
+updateSyncLog(db, 'official', 3);
+try {
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL('../packages/mcp-server/dist/cli.js', import.meta.url))],
+    env: { MCPFINDER_DATA_DIR: dir, MCPFINDER_DISABLE_SNAPSHOT: '1', GLAMA_API_KEY: '' },
+  }));
+  await client.listTools();
+  const expected = listCategories(db).map(({ name, count }) => ({ name, count }));
+  assert.equal(expected.length, 3);
+  const result = await client.callTool({ name: 'browse_categories' });
+  assert.deepEqual(result.structuredContent.categories, expected);
+  assert.deepEqual(result.structuredContent.next_actions, expected.map(({ name }) => `browse_categories(category="${name}")`));
+  for (const { name, count } of expected) {
+    assert.ok(result.content[0].text.includes(`- **${name}** (${count} servers)`));
+  }
+} finally {
+  await client.close();
+}
 
 // Limit keeps SQL LIMIT semantics: 0 → none, negative → all.
 insert.run({ id: 'd', name: 'acme/mysql', description: 'MySQL database access', now });

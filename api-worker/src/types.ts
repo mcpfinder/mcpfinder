@@ -1,4 +1,6 @@
 import type { Context } from "hono";
-/** Bindings are generated from wrangler.toml; runtime routes still fail safe if absent. */
-export type Bindings = Cloudflare.Env;
+import type { CatalogService } from './endpoints/mcp';
+
+/** Wrangler generates an untyped Service for a binding to a separate repository. */
+export type Bindings = Omit<Cloudflare.Env, 'CATALOG'> & { CATALOG: CatalogService };
 export type AppContext = Context<{ Bindings: Bindings }>;

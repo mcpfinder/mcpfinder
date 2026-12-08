@@ -15,7 +15,7 @@ MCPfinder is an AI-first discovery layer over the Official MCP Registry and Glam
 - Canonical transport: `stdio` via `npx -y @mcpfinder/server`
 - Canonical package: [`@mcpfinder/server`](https://www.npmjs.com/package/@mcpfinder/server)
 - MCP Registry entry: [`dev.mcpfinder/server`](https://registry.modelcontextprotocol.io/v0/servers?search=dev.mcpfinder)
-- Public HTTP endpoint: intentionally not advertised as canonical until its tool surface is fully identical to the local server
+- Hosted transport: the Worker implements Streamable HTTP at `/mcp`. See [Hosted MCP](#hosted-mcp) for deployment prerequisites.
 
 ## Quick Install
 
@@ -580,7 +580,7 @@ mcpfinder/
 │   ├── core/          # sync, SQLite search, trust signals, install-config generation
 │   └── mcp-server/    # stdio MCP server
 ├── landing/           # static website and AI-facing public files
-├── api-worker/        # snapshot/support worker for published bootstrap artifacts
+├── api-worker/        # Streamable HTTP MCP and snapshot distribution
 └── scripts/           # snapshot builder and other support scripts
 ```
 
@@ -639,10 +639,21 @@ A release always ships to **both npm and the official MCP Registry**
 (`dev.mcpfinder/server`) as one step. A Registry entry that lags behind npm
 is a broken release. Full checklist: [`docs/publish-playbook.md`](docs/publish-playbook.md).
 
+### Hosted MCP
+
+The Cloudflare Worker provides the four MCPfinder tools over unauthenticated
+Streamable HTTP at `/mcp`. It queries the [findmcp.dev](https://findmcp.dev)
+catalog over a private Cloudflare Service Binding, using the same D1 index and
+search ranking as the web directory. The local package continues to use its
+SQLite catalog. Both catalogs derive their data from MCPfinder snapshots, so
+the available data may differ while one catalog catches up with a publication.
+
+Deploy the private catalog entrypoint and update the D1 data before deploying
+the HTTP Worker. See [`api-worker/README.md`](api-worker/README.md) for the
+deployment and endpoint checks.
+
 ## Current Limitations
 
-- The local `stdio` server is the canonical interface. Install via `npx -y @mcpfinder/server`.
-- There is no hosted HTTP MCP endpoint currently served at `mcpfinder.dev/mcp`. The `api-worker` package is reserved for snapshot support and will only be promoted to a canonical HTTP transport once it exposes the same tool contract as the stdio server.
 - Tool metadata quality depends on upstream registries; some servers have rich details, others only partial metadata.
 - Tool-level capability extraction is currently strongest for sources that expose tool manifests directly, especially Glama.
 
@@ -657,12 +668,6 @@ from AI agents consuming the tool surface.
   description. Plan: index `toolsExposed[*].description` (where upstream exposes
   it) into a lightweight embedding column, expose a `semanticQuery` parameter
   alongside the existing keyword `query`, and rank hybrid.
-- **Hosted HTTP MCP endpoint at `mcpfinder.dev/mcp`.** Today only stdio is
-  canonical. Serverless AI agents (Workers, Lambda, browser) can't spawn a
-  subprocess; giving them an HTTP transport with the same 4-tool contract
-  removes an entire class of blocker. Plan: port the MCP SDK streamable-http
-  transport into `api-worker/`, re-use the same snapshot-backed database via
-  R2 + Durable Objects, gate with a lightweight rate limit.
 - **Publisher capability metadata.** The snapshot builder pilots this for
   the Official AssetFare listing at `https://api.assetfare.dev/mcp`. It reads
   AssetFare's public, version-matched MCP card for tool names and descriptions

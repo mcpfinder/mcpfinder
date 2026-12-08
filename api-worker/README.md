@@ -1,27 +1,45 @@
 # api-worker
 
-Cloudflare Worker serving `mcpfinder.dev` support endpoints.
-
-This Worker is no longer an MCP transport. The canonical MCPfinder interface is
-the local stdio server installed via `npx -y @mcpfinder/server`.
+Cloudflare Worker serving MCPfinder over Streamable HTTP and hosting the
+snapshot support endpoints. Local clients can also use `npx -y @mcpfinder/server`.
 
 ## Endpoints
 
+- `POST /mcp` — stateless Streamable HTTP for the four catalog tools. The
+  endpoint is public and does not require sign-in. Use `https://mcpfinder.dev/mcp`
+  without a trailing slash or query string. The exact Cloudflare route leaves
+  `/mcp-server-*` landing pages routed to the website.
 - `GET /api` and `GET /api/` — HTML info page listing the support endpoints below. Both spellings are registered in `src/index.ts`. The slashless form (also with a query string) reaches this Worker through the route `mcpfinder.dev/api*` in `wrangler.toml`. The former route `mcpfinder.dev/api/*` required the literal `/api/` prefix, so it missed slashless `/api`. An exact route `mcpfinder.dev/api` would not do either, because route matching includes the query string and it would miss `/api?query`. Note that `mcpfinder.dev/api*` also sends other paths starting with `/api` (e.g. `/api-docs`) to this Worker, which answers them with a plain 404.
 - `GET /api/v1/snapshot/manifest.json` — metadata for the latest published SQLite snapshot
 - `GET /api/v1/snapshot/data.sqlite.gz?sha=<sha256>` — exact immutable SQLite snapshot selected by the manifest
 - `GET /api/v1/snapshot/data.sqlite.gz` — durable current fallback, also compatible with older manifests
 - `GET /api/v1/snapshot/data.sqlite.br?sha=<brotli sha256>` — brotli copy of the snapshot; `sha` is required and comes from the manifest's `brotli` block
 - `GET /.well-known/mcp-registry-auth` — served elsewhere for MCP Registry publisher proof
+- `/api/v1/mcp` and `/api/v1/mcp/sse` — retired endpoints that return `410`.
+
+Each MCP POST carries a single JSON-RPC message and is capped at 64 KiB.
+The approximate Cloudflare limit is 240 requests per minute per source IP and
+location. JSON-RPC batches return `400` before any catalog call. A failed catalog
+call is reported as a retryable MCP tool error. The Worker reads the precomputed
+catalog through the private `findmcp` service binding and never installs a
+third-party server or calls its endpoint.
 
 ## Running locally
 
 ```bash
-npm install
-npx wrangler dev -c wrangler.toml
+pnpm install --frozen-lockfile
+pnpm --filter cloudflare-workers-openapi test
+cd api-worker
+pnpm exec wrangler dev -c wrangler.toml -c ../../findmcp-landing/wrangler.jsonc
 ```
 
+Run the sibling project's local D1 setup for a populated catalog. The two
+configs let local Wrangler resolve the named catalog entrypoint.
+
 ## Deploying
+
+Deploy `findmcp` with its named `CatalogEntrypoint` first, with the current
+catalog projection populated. Then deploy `mcp-api-worker` using its config.
 
 ```bash
 npx wrangler deploy -c wrangler.toml
@@ -80,3 +98,5 @@ multipart uploads.
 ## Bindings
 
 - `MCP_DB_SNAPSHOTS` — R2 bucket containing `manifest.json`, immutable `snapshots/*` objects, durable `data.sqlite.gz`, and its `.sha256` commit marker
+- `CATALOG` — private service binding to the `CatalogEntrypoint` entrypoint on the `findmcp` Worker
+- `MCP_RATE_LIMIT` — rate-limiting binding for anonymous MCP requests

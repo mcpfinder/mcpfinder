@@ -591,7 +591,7 @@ const generatedWorkerTypes = await readFile(
 const workerAppTypes = await readFile(new URL('../api-worker/src/types.ts', import.meta.url), 'utf8');
 assert.match(generatedWorkerTypes, /MCP_DB_SNAPSHOTS:\s*R2Bucket/);
 assert.doesNotMatch(generatedWorkerTypes, /MCP_REGISTRY_SECRET/);
-assert.match(workerAppTypes, /Bindings = Cloudflare\.Env/);
+assert.match(workerAppTypes, /Bindings = Omit<Cloudflare\.Env, 'CATALOG'>/);
 // ─── Worker snapshot endpoints, exercised as behaviour ──────────────────────
 //
 // Asserted by calling the handlers, not by matching their source text: a regex

@@ -7,7 +7,7 @@ compatibility_date = "2024-11-05"
 # DO NOT deploy from Cloudflare dashboard or bindings will be lost!
 
 # Routes - Define which URLs trigger this worker
-# This Worker serves support APIs and snapshot endpoints only.
+# This Worker serves the MCP endpoint, support APIs, and snapshots.
 # NOTE: top-level keys (like `routes`) MUST come before any [[table]] headers,
 # otherwise TOML parses them into the last section (causes wrangler warning).
 # One route covers the whole /api namespace, including slashless /api and /api?query.
@@ -15,8 +15,11 @@ compatibility_date = "2024-11-05"
 # slashless /api. An exact mcpfinder.dev/api route would not do either: route matching
 # includes the query string, so it would miss /api?query. Side effect: paths like /api-docs or /apis also reach this Worker and
 # get its plain 404. Do not add landing pages under an /api* prefix without changing this.
+# The exact /mcp route leaves /mcp-server-* landing pages alone. Clients must
+# use the canonical endpoint without a trailing slash or query string.
 routes = [
-  { pattern = "mcpfinder.dev/api*", zone_name = "mcpfinder.dev" }  # Support + snapshot API endpoints + /api info page
+  { pattern = "mcpfinder.dev/api*", zone_name = "mcpfinder.dev" },
+  { pattern = "mcpfinder.dev/mcp", zone_name = "mcpfinder.dev" }
 ]
 
 # This Worker is request-only. Keeping an explicit empty list makes
@@ -31,6 +34,16 @@ crons = []
 binding = "MCP_DB_SNAPSHOTS"
 bucket_name = "mcp-finder-db-snapshots"
 preview_bucket_name = "mcp-finder-db-snapshots"
+
+[[services]]
+binding = "CATALOG"
+service = "findmcp"
+entrypoint = "CatalogEntrypoint"
+
+[[ratelimits]]
+name = "MCP_RATE_LIMIT"
+namespace_id = "73627301"
+simple = { limit = 240, period = 60 }
 
 # Observability - Enable logging and analytics
 [observability]

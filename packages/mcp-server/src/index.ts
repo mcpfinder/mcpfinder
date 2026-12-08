@@ -9,7 +9,6 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { z } from 'zod';
 import {
   initDatabase,
   getCatalogDbPath,
@@ -40,6 +39,7 @@ import {
 import { createCatalog } from './catalog.js';
 import { reportSyncResults } from './sync-report.js';
 import { settleSequentially } from './sync-orchestration.js';
+import { browseTool, detailsTool, installTool, searchTool, type Platform } from './tool-contracts.js';
 
 const pkg = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'),
@@ -77,11 +77,6 @@ const server = new McpServer({
   name: 'mcpfinder',
   version: pkg.version,
 });
-
-// ─── Platform Configuration ─────────────────────────────────────────────────
-
-// Paths, top-level keys and notes come from core `CLIENTS`.
-type Platform = 'claude-desktop' | 'cursor' | 'claude-code' | 'cline' | 'windsurf' | 'vscode';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -168,8 +163,6 @@ async function ensureSync(): Promise<string | null> {
   return null;
 }
 
-// ─── Output schemas (permissive — let record-shaped nested data through) ────
-
 /** Advisory for env vars the registry did not mark secret but whose name looks like a credential. */
 function credentialAdvisory(v: { name: string; isSecret?: boolean }): string {
   return !v.isSecret && looksLikeCredentialName(v.name)
@@ -188,107 +181,16 @@ function remoteSecretHeaderHint(renderedValue: string | undefined, isSecret: boo
     : ' ⚠️ secret — replace <YOUR_VALUE> with the secret and keep the surrounding header text in JSON';
 }
 
-const nextActionsSchema = z.array(z.string());
-
-// Every tool can answer "not ready yet". That state must stay distinguishable
-// from a definitive negative: a structured-output consumer reading `found:
-// false` concludes the server does not exist, when in truth the catalog is
-// still downloading. So the preparing answer omits `found` entirely and says
-// so in `status`, with a retry hint a caller can act on.
-const statusSchema = z.enum(['ready', 'preparing']).optional();
-const retryAfterSchema = z.number().optional();
-
 /** Structured payload for a call that arrived before the catalog was usable. */
 function preparingContent(fields: Record<string, unknown>): Record<string, unknown> {
   return { ...fields, status: 'preparing', retry_after_seconds: 5 };
 }
 
-const searchOutputSchema = {
-  query: z.string(),
-  results: z.array(z.record(z.string(), z.unknown())),
-  status: statusSchema,
-  retry_after_seconds: retryAfterSchema,
-  next_actions: nextActionsSchema,
-};
-
-const detailsOutputSchema = {
-  // Optional: absent means "no answer yet" (see `status`), not "not found".
-  found: z.boolean().optional(),
-  status: statusSchema,
-  retry_after_seconds: retryAfterSchema,
-  server: z.record(z.string(), z.unknown()).optional(),
-  name: z.string().optional(),
-  next_actions: nextActionsSchema,
-};
-
-const installOutputSchema = {
-  // `name` is returned in the not-found path so the client knows which lookup failed.
-  name: z.string().optional(),
-  // Optional: absent means "no answer yet" (see `status`), not "not found".
-  found: z.boolean().optional(),
-  status: statusSchema,
-  retry_after_seconds: retryAfterSchema,
-  autoInstallable: z.boolean().optional(),
-  server: z.string().optional(),
-  platform: z.string().optional(),
-  installType: z.string().optional(),
-  // Set when no auto-config exists (installType 'none', 'unsupported', or 'mcpb').
-  repositoryUrl: z.string().nullable().optional(),
-  listingUrl: z.string().nullable().optional(),
-  bundleUrl: z.string().optional(),
-  configFilePath: z.record(z.string(), z.string()).optional(),
-  config: z.record(z.string(), z.unknown()).optional(),
-  envVarsNeeded: z.array(z.record(z.string(), z.unknown())).optional(),
-  remoteHeaders: z.array(z.record(z.string(), z.unknown())).optional(),
-  remoteHeadersKnown: z.boolean().optional(),
-  remoteAuthentication: z.literal('oauth').optional(),
-  safe_to_autoinstall: z.boolean().optional(),
-  requires_user_secrets: z.boolean().nullable().optional(),
-  possible_unlabeled_secrets: z.array(z.string()).optional(),
-  warningFlags: z.array(z.string()).optional(),
-  next_actions: nextActionsSchema,
-};
-
-const browseOutputSchema = {
-  category: z.string().optional(),
-  status: statusSchema,
-  retry_after_seconds: retryAfterSchema,
-  categories: z
-    .array(z.object({ name: z.string(), count: z.number() }))
-    .optional(),
-  results: z.array(z.record(z.string(), z.unknown())).optional(),
-  next_actions: nextActionsSchema,
-};
-
 // ─── Tool: search_mcp_servers ───────────────────────────────────────────────
 
 server.registerTool(
   'search_mcp_servers',
-  {
-    description:
-      'Call this first whenever the user needs a capability you do not already have. Use it when the user mentions an external service, a database, a filesystem, a SaaS tool, or asks "can you connect to X?". Examples: "connect to postgres" -> query "postgres"; "read my Slack" -> query "slack"; "browse local files" -> query "filesystem". If results are weak, retry with a broader term. After choosing a candidate, call get_server_details before recommending or installing it.',
-    inputSchema: {
-      query: z.string().default('').describe(
-        'Search query — a keyword (e.g., "filesystem"), use case ("query databases"), or technology ("postgres"). ' +
-          'Common aliases work: "gh" → github, "pg" → postgres, "k8s" → kubernetes, "db" → database. ' +
-          'Leave empty to browse servers: Official Registry entries first, then the most recently updated.',
-      ),
-      limit: z.number().min(1).max(50).default(10).describe('Maximum results to return (default: 10, max: 50)'),
-      transportType: z
-        .enum(['stdio', 'streamable-http', 'sse', 'any'])
-        .default('any')
-        .describe('Filter by transport type'),
-      registryType: z
-        .enum(['npm', 'pypi', 'oci', 'any'])
-        .default('any')
-        .describe('Filter by package registry type'),
-      registrySource: z
-        .enum(['official', 'glama', 'any'])
-        .default('any')
-        .describe('Filter by registry source'),
-    },
-    outputSchema: searchOutputSchema,
-  },
+  searchTool,
   async ({ query, limit, transportType, registryType, registrySource }) => {
     const preparing = await ensureSync();
     if (preparing) {
@@ -366,16 +268,7 @@ server.registerTool(
 
 server.registerTool(
   'get_server_details',
-  {
-    description:
-      'Always call this before recommending or installing a server. It returns the metadata you need to judge safety and fit: install method, transport, local environment variables, remote HTTP headers and whether header metadata is known, source count, trust signals, warnings, and any discovered tools/capabilities. Use it to warn the user about secrets, stale projects, or weak metadata before calling get_install_config.',
-    inputSchema: {
-      name: z
-        .string()
-        .describe('Server name (e.g., "io.modelcontextprotocol/filesystem") or slug (e.g., "filesystem")'),
-    },
-    outputSchema: detailsOutputSchema,
-  },
+  detailsTool,
   async ({ name }) => {
     const preparing = await ensureSync();
     if (preparing) {
@@ -743,24 +636,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
 
 server.registerTool(
   'get_install_config',
-  {
-    description:
-      'Use this after get_server_details to generate a client-specific JSON config snippet (claude-desktop, cursor, claude-code, cline, windsurf, or vscode for VS Code\'s native .vscode/mcp.json), or manual setup guidance for an MCPB desktop extension. Results include paths, local env vars or remote HTTP headers (required and optional), OAuth sign-in guidance when the publisher declares it, restart guidance, and safety flags. Unknown header metadata requires manual verification and sets requires_user_secrets to null.',
-    inputSchema: {
-      name: z
-        .string()
-        .describe('Server name or slug (e.g., "filesystem", "io.modelcontextprotocol/filesystem")'),
-      platform: z
-        .enum(['claude-desktop', 'cursor', 'claude-code', 'cline', 'windsurf', 'vscode'])
-        .default('claude-desktop')
-        .describe('Target platform for install config'),
-      variant: z
-        .enum(['local', 'remote'])
-        .optional()
-        .describe('For listings with both a package and a hosted endpoint: "local" for the package config, "remote" for the hosted endpoint. Omit for the default choice (hosted endpoint first).'),
-    },
-    outputSchema: installOutputSchema,
-  },
+  installTool,
   async ({ name, platform, variant }) => buildInstallConfigResponse(name, platform, variant),
 );
 
@@ -768,23 +644,7 @@ server.registerTool(
 
 server.registerTool(
   'browse_categories',
-  {
-    description:
-      'Single-call category browser for broad discovery. Call with no `category` to list all categories with counts; call with a `category` to get the highest-signal servers in that category. Prefer search_mcp_servers when the user names a concrete technology like Slack, Postgres, GitHub, or Notion; use this when discovery is domain-driven (database, filesystem, communication, security, ai, etc.).',
-    inputSchema: {
-      category: z
-        .string()
-        .optional()
-        .describe('Optional category name; omit to list all categories'),
-      limit: z
-        .number()
-        .min(1)
-        .max(50)
-        .default(20)
-        .describe('Maximum results when category is provided (default: 20, max: 50)'),
-    },
-    outputSchema: browseOutputSchema,
-  },
+  browseTool,
   async ({ category, limit }) => {
     const preparing = await ensureSync();
     if (preparing) {
@@ -799,7 +659,7 @@ server.registerTool(
     }
 
     if (!category) {
-      const categories = listCategories(db);
+      const categories = listCategories(db).map(({ name, count }) => ({ name, count }));
       if (categories.length === 0) {
         return makeTextResponse(
           'No categories found. The database may be empty; try search_mcp_servers to trigger a sync.',
@@ -810,7 +670,7 @@ server.registerTool(
         );
       }
       const formatted = categories
-        .map((c: { name: string; count: number }) => `- **${c.name}** (${c.count} servers)`)
+        .map(({ name, count }) => `- **${name}** (${count} servers)`)
         .join('\n');
       return makeTextResponse(
         `MCP Server Categories:\n\n${formatted}\n\nCall browse_categories(category="<name>") to see top servers in a category.`,

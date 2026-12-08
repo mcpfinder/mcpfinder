@@ -6,13 +6,16 @@
 		"deploy": "wrangler deploy -c wrangler.toml",
 		"dev": "wrangler dev -c wrangler.toml",
 		"start": "wrangler dev -c wrangler.toml",
+		"test": "node --test tests/*.test.mjs",
 		"cf-typegen": "wrangler types --include-env=true --env-file .typegen.env -c wrangler.toml",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"check:types": "wrangler types --check --include-env=true --env-file .typegen.env -c wrangler.toml",
 		"r2:lifecycle:apply": "wrangler r2 bucket lifecycle set mcp-finder-db-snapshots --file r2-lifecycle.json --force"
 	},
 	"dependencies": {
-		"hono": "^4.13.21"
+		"@modelcontextprotocol/sdk": "^1.32.2",
+		"hono": "^4.13.21",
+		"zod": "^3.23.8"
 	},
 	"devDependencies": {
 		"@types/node": "22.20.1",

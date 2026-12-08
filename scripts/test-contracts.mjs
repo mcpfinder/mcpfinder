@@ -9,10 +9,11 @@ const serverManifest = JSON.parse(
 );
 const readme = await readFile(resolve(root, 'README.md'), 'utf8');
 const serverSource = await readFile(resolve(root, 'packages/mcp-server/src/index.ts'), 'utf8');
+const toolContracts = await readFile(resolve(root, 'packages/mcp-server/src/tool-contracts.ts'), 'utf8');
 const llms = await readFile(resolve(root, 'landing/public/llms.txt'), 'utf8');
 
 assert.equal(serverManifest.name, 'dev.mcpfinder/server');
-assert.ok(!('remotes' in serverManifest), 'server manifest should not advertise deprecated HTTP remotes');
+assert.ok(!('remotes' in serverManifest), 'server manifest should advertise hosted remotes only after production verification');
 
 const declaredTools = serverManifest._meta?.['io.modelcontextprotocol.registry/publisher-provided']?.tools ?? [];
 const canonicalTools = [
@@ -52,8 +53,8 @@ assert.match(readme, /Canonical transport:\s+`stdio`/);
 assert.match(readme, /get_install_config/);
 assert.match(readme, /browse_categories/);
 assert.match(readme, /`variant`/, 'README should document get_install_config variant');
-assert.match(serverSource, /variant: z\s*\.enum\(\['local', 'remote'\]\)\s*\.optional\(\)/,
-  'get_install_config should accept an optional local/remote variant');
+assert.match(toolContracts, /variant: z\s*\.enum\(\['local', 'remote'\]\)\s*\.optional\(\)/,
+  'both transports should accept an optional local/remote install variant');
 assert.match(llms, /Canonical transport:/);
 assert.match(llms, /get_install_config/);
 assert.match(llms, /^- https:\/\/mcpfinder\.dev\/best-mcp-servers-2026\/ — \S/m, 'llms.txt should describe the best-mcp-servers-2026 guide');
@@ -110,10 +111,12 @@ for (const path of ['/api', '/api/']) {
   );
 }
 const apiWorkerRoutePatterns = [...apiWorkerConfig.matchAll(/pattern\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+// Match /mcp exactly so /mcp-server-directories/ and other landing pages stay
+// on the landing Worker.
 assert.deepEqual(
-  apiWorkerRoutePatterns,
-  ['mcpfinder.dev/api*'],
-  'api-worker/wrangler.toml should route exactly "mcpfinder.dev/api*" to mcp-api-worker',
+  apiWorkerRoutePatterns.sort(),
+  ['mcpfinder.dev/api*', 'mcpfinder.dev/mcp'],
+  'api-worker should own the API namespace and the exact hosted MCP path',
 );
 assert.ok(
   !/window\.location|Redirecting to/.test(apiWorkerSource),

@@ -219,7 +219,7 @@
       { "@type": "Question", "name": "Can I use it at work or in a commercial product?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. You can run it and use it with your agents in any personal, internal or commercial setting. AGPL-3.0 only requires that if you modify MCPfinder and offer it as a network service, you publish those changes under the same licence. For other licensing, contact Coder AI." } },
       { "@type": "Question", "name": "Does MCPfinder install servers by itself?", "acceptedAnswer": { "@type": "Answer", "text": "No. It only returns the config and tells your agent which secrets are needed and what to restart. Your agent or you apply the change, so nothing is added to your client without you seeing it." } },
       { "@type": "Question", "name": "Which registries does it search, and how fresh is the data?", "acceptedAnswer": { "@type": "Answer", "text": "The Official MCP Registry and Glama, merged and deduplicated. The data ships as a published snapshot; its publish date and server count are public at /api/v1/snapshot/manifest.json. Each result also carries its own updatedAt and freshness flags such as stale-over-12-months." } },
-      { "@type": "Question", "name": "Is there a hosted HTTP endpoint?", "acceptedAnswer": { "@type": "Answer", "text": "Not yet. The local stdio server is the supported interface. A hosted endpoint with the same tools is on the roadmap." } },
+      { "@type": "Question", "name": "Is there a hosted HTTP endpoint?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Connect a Streamable HTTP client to https://mcpfinder.dev/mcp to use all four catalog tools without an account. For local stdio, run npx -y @mcpfinder/server." } },
       { "@type": "Question", "name": "How can I contribute?", "acceptedAnswer": { "@type": "Answer", "text": "Issues and pull requests are welcome on GitHub at github.com/mcpfinder/mcpfinder. The project is maintained by Coder AI." } }
     ]
   }
@@ -606,7 +606,7 @@ requires_user_secrets: false</pre>
         <details><summary>Can I use it at work or in a commercial product?</summary><p>Yes. You can run it and use it with your agents in any personal, internal or commercial setting. AGPL-3.0 only requires that if you modify MCPfinder and offer it as a network service, you publish those changes under the same licence. For other licensing, contact <a href="#about">Coder AI</a>.</p></details>
         <details><summary>Does MCPfinder install servers by itself?</summary><p>No. It only returns the config and tells your agent which secrets are needed and what to restart. Your agent or you apply the change, so nothing is added to your client without you seeing it.</p></details>
         <details><summary>Which registries does it search, and how fresh is the data?</summary><p>The Official MCP Registry and Glama, merged and deduplicated. The data ships as a published snapshot; its publish date and server count are public at <a href="/api/v1/snapshot/manifest.json">/api/v1/snapshot/manifest.json</a>. Each result also carries its own updatedAt and freshness flags such as stale-over-12-months.</p></details>
-        <details><summary>Is there a hosted HTTP endpoint?</summary><p>Not yet. The local stdio server is the supported interface. A hosted endpoint with the same tools is on the roadmap.</p></details>
+        <details><summary>Is there a hosted HTTP endpoint?</summary><p>Yes. Connect a Streamable HTTP client to <a href="https://mcpfinder.dev/mcp"><code>https://mcpfinder.dev/mcp</code></a> to use all four catalog tools without an account. For local stdio, run <code>npx -y @mcpfinder/server</code>.</p></details>
         <details><summary>How can I contribute?</summary><p>Issues and pull requests are welcome on GitHub at <a href="https://github.com/mcpfinder/mcpfinder">github.com/mcpfinder/mcpfinder</a>. The project is maintained by <a href="https://coderai.dev">Coder AI</a>.</p></details>
       </div>
     </div>
@@ -657,6 +657,8 @@ requires_user_secrets: false</pre>
           <li><a href="https://registry.modelcontextprotocol.io/v0/servers?search=dev.mcpfinder">MCP Registry <span>dev.mcpfinder/server</span></a></li>
           <li><a href="/llms.txt">llms.txt</a></li>
           <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/privacy/">Privacy policy</a></li>
+          <li><a href="/terms/">Terms of use</a></li>
         </ul>
       </div>
       <div>

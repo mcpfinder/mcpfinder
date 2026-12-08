@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy | MCPfinder</title>
+  <meta name="description" content="What MCPfinder processes when you use mcpfinder.dev, the hosted MCP endpoint, the snapshot API, the npm package or the Claude plugin. No accounts and no sale of data.">
+  <meta name="author" content="MCPfinder">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://mcpfinder.dev/privacy/">
+  <link rel="icon" type="image/png" href="/mcpfinder-icon.png">
+  <link rel="apple-touch-icon" href="/mcpfinder-icon.png">
+  <meta name="theme-color" content="#0A0A0A">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mcpfinder.dev/privacy/">
+  <meta property="og:title" content="Privacy Policy | MCPfinder">
+  <meta property="og:description" content="What MCPfinder processes, who else is involved and how long it is kept.">
+  <meta property="og:image" content="https://mcpfinder.dev/og-image.png">
+  <meta property="og:site_name" content="MCPfinder">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/legal.css">
+  <!-- Google Analytics 4 (G-LPLFNBLWG4); gtag.js only loads on mcpfinder.dev -->
+  <script src="/analytics.js" defer></script>
+</head>
+<body>
+<nav>
+  <div class="nav-inner">
+    <a href="/" class="nav-logo">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+      MCPFINDER.DEV
+    </a>
+    <div class="nav-links">
+      <a href="/#install">INSTALL</a>
+      <a href="/terms/">TERMS</a>
+      <a href="https://github.com/mcpfinder/mcpfinder" target="_blank" rel="noopener">GITHUB</a>
+    </div>
+  </div>
+</nav>
+
+<main class="container legal">
+  <div class="section-label">LEGAL</div>
+  <h1>Privacy policy</h1>
+  <p class="updated">Last updated: <time datetime="2026-12-08">2026-12-08</time></p>
+
+  <p>MCPfinder helps people and AI assistants find, compare and set up Model Context Protocol (MCP) servers. It has no accounts and asks for no name, email address or password. This page explains what is processed when you use it, who else is involved, how long data is kept and how to exercise your rights.</p>
+
+  <h2 id="scope">1. What this policy covers</h2>
+  <ul>
+    <li><strong>The website</strong> <code>mcpfinder.dev</code>.</li>
+    <li><strong>The hosted MCP endpoint</strong> <code>https://mcpfinder.dev/mcp</code>, including use through the MCPfinder connector and plugin for Claude.</li>
+    <li><strong>The snapshot API</strong> under <code>https://mcpfinder.dev/api/</code>, which serves the public catalog database.</li>
+    <li><strong>The local package</strong> <code>@mcpfinder/server</code> from npm, which runs on your own computer.</li>
+  </ul>
+
+  <h2 id="controller">2. Who is responsible</h2>
+  <p>MCPfinder is operated by Coder AI, which is the controller for the processing described here. Legal entity details are at the bottom of this page. Contact for any privacy matter: <span class="eml" data-e="ved.iaredoc@troppus"></span>.</p>
+
+  <h2 id="hosted">3. The hosted MCP endpoint</h2>
+  <p>The endpoint answers four read-only tools: search the catalog, show a listing's details, generate an install configuration and browse categories. It needs no sign-in.</p>
+  <ul>
+    <li><strong>Tool arguments.</strong> A call carries what the tool needs: a search phrase, a server name, a category, a client name such as <code>claude-code</code> and optional filters. MCPfinder uses them only to answer that call. It does not store them in a database, build profiles from them or link them to a person.</li>
+    <li><strong>What MCPfinder does not receive.</strong> When you use MCPfinder from an AI assistant such as Claude, the assistant sends only the tool call. MCPfinder does not receive your conversation, your files or your account details with that assistant.</li>
+    <li><strong>IP address and request metadata.</strong> Cloudflare delivers and protects the service and processes your IP address for that. The IP address is also the key of a short-lived rate-limit counter (about 240 requests per minute) that resets within minutes.</li>
+    <li><strong>Service logs.</strong> Cloudflare Workers logs record request metadata such as the time, URL path, response status, errors and Cloudflare request properties such as an approximate location. They can include the IP address and user agent. They are used to run and debug the service and are deleted automatically after at most 7 days.</li>
+    <li><strong>Results.</strong> Answers come from the public catalog and contain public listing metadata only. MCPfinder never installs, runs or connects to the servers it lists.</li>
+  </ul>
+
+  <h2 id="local">4. The local package</h2>
+  <p><code>@mcpfinder/server</code> runs on your computer and keeps its catalog in a local file there. It sends no usage telemetry. To fetch the catalog it downloads the published snapshot from <code>mcpfinder.dev</code>, which Cloudflare processes as described above. It also syncs directly from public sources such as the Official MCP Registry and Glama when the snapshot is unavailable or disabled, and when its local data is older than the freshness window (six hours by default) while a tool is used. Those requests go from your computer to those services under their own privacy policies. If you set an optional Glama API key, it is sent only to Glama.</p>
+
+  <h2 id="website">5. The website</h2>
+  <ul>
+    <li><strong>Analytics.</strong> The website uses Google Analytics 4 to count page views and a few interactions, such as copying an install snippet or following the npm link. Before data is sent, the page address is reduced to a known path and common campaign parameters. Other query parameters and copied text are never sent. Analytics loads only on <code>mcpfinder.dev</code>. When a page opens, Google Analytics sets its own cookies (<code>_ga</code>, <code>_ga_*</code>) without a separate consent prompt. These are first-party cookies, so blocking only third-party cookies does not stop them. To prevent them, block Google Analytics with a content or tracking blocker or your browser's tracking protection, block cookies for <code>mcpfinder.dev</code>, or install Google's <a href="https://tools.google.com/dlpage/gaoptout" target="_blank" rel="noopener">opt-out add-on</a>. Pages work the same with analytics blocked.</li>
+    <li><strong>Fonts.</strong> Pages load the JetBrains Mono font from Google Fonts, so your browser connects to Google's servers.</li>
+    <li><strong>Coder AI apps menu.</strong> The homepage loads a small script from <code>coderai.dev</code> that shows links to other Coder AI apps.</li>
+    <li>MCPfinder itself sets no cookies.</li>
+  </ul>
+
+  <h2 id="not">6. What MCPfinder does not do</h2>
+  <ul>
+    <li>No accounts, no sign-in and no payment.</li>
+    <li>No sale or rental of personal data, no advertising and no sponsored placement in search results.</li>
+    <li>No collection of health data or other special categories of data.</li>
+    <li>No use of your tool calls to train AI models.</li>
+  </ul>
+
+  <h2 id="recipients">7. Recipients and subprocessors</h2>
+  <ul>
+    <li><strong>Cloudflare, Inc.</strong>: hosting, content delivery, protection against abuse, rate limiting and service logs for the website, the hosted endpoint and the snapshot API.</li>
+    <li><strong>Google LLC</strong>: Google Analytics and Google Fonts on the website only. The hosted endpoint and the local package do not use Google services.</li>
+  </ul>
+  <p>Both providers may process data outside the European Economic Area, including in the United States. They do so under their data processing terms, which rely on the EU Standard Contractual Clauses and the EU-US Data Privacy Framework.</p>
+
+  <h2 id="retention">8. Retention</h2>
+  <table>
+    <thead><tr><th>Data</th><th>Kept</th></tr></thead>
+    <tbody>
+      <tr><td>Tool arguments and results</td><td>Not stored after the call is answered</td></tr>
+      <tr><td>Rate-limit counters keyed by IP address</td><td>A few minutes</td></tr>
+      <tr><td>Cloudflare Workers logs</td><td>At most 7 days</td></tr>
+      <tr><td>Google Analytics user- and event-level data</td><td>At most 14 months (the property's retention setting). Aggregated, non-identifying reports can remain available longer</td></tr>
+      <tr><td>Local package catalog files</td><td>On your computer until you delete them</td></tr>
+    </tbody>
+  </table>
+
+  <h2 id="basis">9. Legal basis</h2>
+  <p>Where the EU or UK GDPR applies, the processing above relies on our legitimate interests (Article 6(1)(f) GDPR) in providing a free, reliable and secure service, protecting it from abuse and understanding how the website is used. You can object to website analytics at any time by blocking it as described in section 5, or by writing to us.</p>
+
+  <h2 id="rights">10. Your rights</h2>
+  <p>You can ask for access to, correction or erasure of personal data about you, ask us to restrict its processing, object to it, or ask for a copy in a portable format. Write to <span class="eml" data-e="ved.iaredoc@troppus"></span>. MCPfinder has no accounts, so it can usually identify data about you only from details you give, such as an IP address and an approximate time. You can also complain to a data protection authority. In Poland that is the President of the Personal Data Protection Office (UODO).</p>
+
+  <h2 id="children">11. Children</h2>
+  <p>MCPfinder is a tool for software developers and is intended for adults. It is not directed at children.</p>
+
+  <h2 id="listings">12. Listings of third-party servers</h2>
+  <p>The catalog contains public metadata that publishers have released to the Official MCP Registry and Glama, such as server names, descriptions, repository links and publisher namespaces. To correct a listing, update it at its source or <a href="https://github.com/mcpfinder/mcpfinder/issues" target="_blank" rel="noopener">open an issue on GitHub</a>. A server you install from the catalog is a separate service under its own publisher's terms and privacy policy.</p>
+
+  <h2 id="changes">13. Changes</h2>
+  <p>We may update this policy as MCPfinder changes. The current version is always at this address, and the date at the top shows the last revision. See also the <a href="/terms/">terms of use</a>.</p>
+
+  <div class="legal-entity" role="note" aria-label="Legal entity" data-nosnippet>Coder AI is a brand of <span class="le" data-a="2Dyn" data-b="amic Games"></span> sp. z o.o., Wadowicka 7, 30-347 Kraków, Poland · EU VAT: <span class="le" data-a="PL5272" data-b="716666"></span> · <span class="eml" data-e="ved.iaredoc@troppus"></span></div>
+</main>
+
+<footer>
+  <div class="container">
+    <div class="footer-links">
+      <a href="/">HOME</a>
+      <a href="/privacy/">PRIVACY</a>
+      <a href="/terms/">TERMS</a>
+      <a href="https://github.com/mcpfinder/mcpfinder" target="_blank" rel="noopener">GITHUB</a>
+      <a href="/.well-known/security.txt">SECURITY</a>
+    </div>
+    <p class="footer-credit">MCPfinder · built by <a href="https://coderai.dev" target="_blank" rel="noopener">Coder AI</a> · AGPL-3.0 license</p>
+  </div>
+</footer>
+<script src="/legal.js" defer></script>
+</body>
+</html>

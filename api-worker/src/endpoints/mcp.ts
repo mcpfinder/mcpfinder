@@ -47,12 +47,27 @@ function transportError(
   return Response.json({ jsonrpc: '2.0', id: null, error: { code, message } }, { status, headers });
 }
 
-export async function handleMcp(request: Request, catalog: CatalogService, rateLimiter: RateLimit): Promise<Response> {
-  const origin = request.headers.get('Origin');
-  if (origin && origin !== new URL(request.url).origin) {
-    return transportError(403, 'Origin not allowed');
-  }
+// Public, unauthenticated, cookie-less and sessionless: any origin may call it,
+// so browser MCP clients work. Credentials are never allowed.
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, Mcp-Protocol-Version, Retry-After',
+};
+const PREFLIGHT_HEADERS = {
+  ...CORS_HEADERS,
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID, Authorization',
+  'Access-Control-Max-Age': '86400',
+};
 
+export async function handleMcp(request: Request, catalog: CatalogService, rateLimiter: RateLimit): Promise<Response> {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: PREFLIGHT_HEADERS });
+  const response = await handleMcpRequest(request, catalog, rateLimiter);
+  for (const [name, value] of Object.entries(CORS_HEADERS)) response.headers.set(name, value);
+  return response;
+}
+
+async function handleMcpRequest(request: Request, catalog: CatalogService, rateLimiter: RateLimit): Promise<Response> {
   // This read-only endpoint has no standalone event stream or session lifecycle.
   if (request.method !== 'POST') {
     return transportError(405, 'Method not allowed', { headers: { Allow: 'POST' } });

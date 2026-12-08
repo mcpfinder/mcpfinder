@@ -8,7 +8,10 @@ snapshot support endpoints. Local clients can also use `npx -y @mcpfinder/server
 - `POST /mcp` — stateless Streamable HTTP for the four catalog tools. The
   endpoint is public and does not require sign-in. Use `https://mcpfinder.dev/mcp`
   without a trailing slash or query string. The exact Cloudflare route leaves
-  `/mcp-server-*` landing pages routed to the website.
+  `/mcp-server-*` landing pages routed to the website. Requests from any
+  `Origin` are accepted: every response carries `Access-Control-Allow-Origin: *`
+  (no credentials), and `OPTIONS /mcp` answers CORS preflight with `204` without
+  consuming the rate limit. Other methods return `405`.
 - `GET /api` and `GET /api/` — HTML info page listing the support endpoints below. Both spellings are registered in `src/index.ts`. The slashless form (also with a query string) reaches this Worker through the route `mcpfinder.dev/api*` in `wrangler.toml`. The former route `mcpfinder.dev/api/*` required the literal `/api/` prefix, so it missed slashless `/api`. An exact route `mcpfinder.dev/api` would not do either, because route matching includes the query string and it would miss `/api?query`. Note that `mcpfinder.dev/api*` also sends other paths starting with `/api` (e.g. `/api-docs`) to this Worker, which answers them with a plain 404.
 - `GET /api/v1/snapshot/manifest.json` — metadata for the latest published SQLite snapshot
 - `GET /api/v1/snapshot/data.sqlite.gz?sha=<sha256>` — exact immutable SQLite snapshot selected by the manifest

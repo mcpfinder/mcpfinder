@@ -9,6 +9,8 @@
 /mcp-servers-for-vscode /mcp-servers-for-vscode/ 301
 /smithery-alternative /smithery-alternative/ 301
 /mcp-server-directories /mcp-server-directories/ 301
+/privacy /privacy/ 301
+/terms /terms/ 301
 /index.html / 301
 
 # /<page>/index.html: 301 to the trailing-slash canonical (otherwise 307).
@@ -20,3 +22,5 @@
 /mcp-servers-for-vscode/index.html /mcp-servers-for-vscode/ 301
 /smithery-alternative/index.html /smithery-alternative/ 301
 /mcp-server-directories/index.html /mcp-server-directories/ 301
+/privacy/index.html /privacy/ 301
+/terms/index.html /terms/ 301

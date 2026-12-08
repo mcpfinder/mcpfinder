@@ -84,8 +84,11 @@ test('a standard MCP client initializes, enumerates and calls the four catalog t
   assert.deepEqual(tools.map(tool => tool.name), [
     'search_mcp_servers', 'get_server_details', 'get_install_config', 'browse_categories',
   ]);
+  assert.deepEqual(tools.map(tool => tool.title), [
+    'Search MCP servers', 'Get MCP server details', 'Get install config', 'Browse MCP server categories',
+  ]);
   for (const tool of tools) {
-    assert.deepEqual(tool.annotations, { readOnlyHint: true, destructiveHint: false, openWorldHint: true });
+    assert.deepEqual(tool.annotations, { title: tool.title, readOnlyHint: true, destructiveHint: false, openWorldHint: true });
     assert.equal(tool.outputSchema.type, 'object');
   }
 
@@ -123,15 +126,39 @@ test('invalid inputs never reach RPC and backend failures are distinct from miss
   assert.doesNotMatch(unavailable.content[0].text, /D1_INTERNAL/);
 });
 
-test('HTTP handling allows POST, rejects foreign origins and oversized requests, and rate-limits requests', async () => {
+test('browser clients from any origin get CORS preflight and headers without credentials', async () => {
+  const app = fixture();
+  const preflight = await app.fetch(endpoint, {
+    method: 'OPTIONS',
+    headers: { origin: 'https://claude.ai', 'access-control-request-method': 'POST' },
+  });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), '*');
+  assert.equal(preflight.headers.get('access-control-allow-methods'), 'POST, OPTIONS');
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Mcp-Protocol-Version/);
+  assert.ok(Number(preflight.headers.get('access-control-max-age')) > 0);
+  assert.equal(preflight.headers.get('access-control-allow-credentials'), null);
+  assert.deepEqual(app.rateKeys, []);
+
+  const init = { jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'browser', version: '1' },
+  } };
+  const success = await post(app, JSON.stringify(init), { origin: 'https://claude.ai' });
+  assert.equal(success.status, 200);
+  assert.equal(success.headers.get('access-control-allow-origin'), '*');
+  assert.match(success.headers.get('access-control-expose-headers'), /Mcp-Session-Id/);
+
+  const error = await post(app, '{}', { origin: 'https://other.example', accept: 'text/plain' });
+  assert.equal(error.status, 406);
+  assert.equal(error.headers.get('access-control-allow-origin'), '*');
+});
+
+test('HTTP handling allows POST, rejects oversized requests, and rate-limits requests', async () => {
   const app = fixture();
   const get = await app.fetch(endpoint);
   assert.equal(get.status, 405);
   assert.equal(get.headers.get('allow'), 'POST');
-
-  const crossOrigin = await post(app, '{}', { origin: 'https://other.example' });
-  assert.equal(crossOrigin.status, 403);
-  assert.deepEqual(app.rateKeys, []);
+  assert.equal(get.headers.get('access-control-allow-origin'), '*');
 
   assert.equal((await post(app, '{}', { accept: 'text/plain' })).status, 406);
   assert.equal((await post(app, '{}', { 'content-type': 'text/plain' })).status, 415);
@@ -161,6 +188,8 @@ test('HTTP handling allows POST, rejects foreign origins and oversized requests,
   const denied = await post(app, '{}', { 'cf-connecting-ip': '203.0.113.42' });
   assert.equal(denied.status, 429);
   assert.equal(denied.headers.get('retry-after'), '60');
+  assert.equal(denied.headers.get('access-control-allow-origin'), '*');
+  assert.match(denied.headers.get('access-control-expose-headers'), /Retry-After/);
   assert.deepEqual(app.calls, []);
 });
 

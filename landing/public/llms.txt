@@ -80,6 +80,7 @@ Vendor or lookalike: the display name proves nothing; check the registry namespa
 More detail:
 - https://mcpfinder.dev/llms-full.txt
 - https://github.com/mcpfinder/mcpfinder
+- Privacy policy: https://mcpfinder.dev/privacy/ · Terms of use: https://mcpfinder.dev/terms/
 - [findmcp.dev](https://findmcp.dev): web directory over the same catalog — a page and install configs per server (for humans browsing; agents should use MCPfinder itself)
 
 MCPfinder is one part of the agent stack at https://aicommander.dev/agent-stack/, used alongside Claude Code, Codex and Grok.

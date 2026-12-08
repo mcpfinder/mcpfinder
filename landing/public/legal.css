@@ -1,0 +1,42 @@
+/* Shared styles for /privacy/ and /terms/ (same look as the guide pages). */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg-primary: #0A0A0A; --text-primary: #F5F5F5; --text-secondary: #999;
+  --text-muted: #666; --accent: #D4FF00; --border: #333;
+  --font-mono: 'JetBrains Mono', monospace; --max-width: 1100px;
+}
+body {
+  font-family: var(--font-mono); background: var(--bg-primary); color: var(--text-primary);
+  line-height: 1.6; -webkit-font-smoothing: antialiased;
+}
+a { color: var(--text-primary); text-decoration: none; transition: color 0.15s; }
+a:hover { color: var(--accent); }
+.container { max-width: var(--max-width); margin: 0 auto; padding: 0 32px; }
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: var(--bg-primary); border-bottom: 1px solid var(--border); }
+.nav-inner { max-width: var(--max-width); margin: 0 auto; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.nav-logo { font-size: 1.1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.nav-links { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+.nav-links a { color: var(--text-secondary); font-size: 0.8rem; font-weight: 500; }
+.nav-links a:hover { color: var(--text-primary); }
+.section-label { font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.1em; color: var(--accent); margin-bottom: 16px; }
+.legal { padding-top: 120px; padding-bottom: 64px; max-width: 840px; color: var(--text-secondary); font-size: 0.9rem; }
+.legal h1 { color: var(--text-primary); font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; margin-bottom: 8px; }
+.legal .updated { color: var(--text-muted); font-size: 0.8rem; margin-bottom: 32px; }
+.legal h2 { color: var(--text-primary); font-size: 1.05rem; margin: 40px 0 12px; }
+.legal p { margin-bottom: 16px; }
+.legal ul { margin: 0 0 16px 1.2em; }
+.legal li { margin-bottom: 8px; }
+.legal strong { color: var(--text-primary); }
+.legal a { text-decoration: underline; }
+.legal code { background: rgba(212, 255, 0, 0.1); padding: 1px 4px; color: var(--accent); font-size: 0.8rem; word-break: break-word; }
+.legal table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 0.85rem; }
+.legal th, .legal td { text-align: left; padding: 10px 12px; border: 1px solid var(--border); vertical-align: top; }
+.legal th { color: var(--text-primary); font-weight: 500; }
+.legal-entity { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.75rem; }
+footer { border-top: 1px solid var(--border); padding: 48px 0; text-align: center; }
+.footer-links { display: flex; gap: 28px; justify-content: center; margin-bottom: 24px; flex-wrap: wrap; }
+.footer-links a { color: var(--text-muted); font-size: 0.8rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; }
+.footer-links a:hover { color: var(--text-secondary); }
+.footer-credit { color: var(--text-muted); font-size: 0.75rem; }
+.footer-credit a { color: var(--text-secondary); }
+@media (max-width: 768px) { .container, .nav-inner { padding-left: 20px; padding-right: 20px; } }

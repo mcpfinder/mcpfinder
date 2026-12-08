@@ -77,7 +77,13 @@ try {
     args: [fileURLToPath(new URL('../packages/mcp-server/dist/cli.js', import.meta.url))],
     env: { MCPFINDER_DATA_DIR: dir, MCPFINDER_DISABLE_SNAPSHOT: '1', GLAMA_API_KEY: '' },
   }));
-  await client.listTools();
+  const { tools } = await client.listTools();
+  // The stdio server exposes the same titled, read-only tool contracts as the hosted Worker.
+  for (const tool of tools) {
+    assert.ok(tool.title);
+    assert.deepEqual(tool.annotations, { title: tool.title, readOnlyHint: true, destructiveHint: false, openWorldHint: true });
+  }
+  assert.equal(tools.length, 4);
   const expected = listCategories(db).map(({ name, count }) => ({ name, count }));
   assert.equal(expected.length, 3);
   const result = await client.callTool({ name: 'browse_categories' });

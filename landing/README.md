@@ -19,6 +19,7 @@ landing/
 │   ├── robots.txt
 │   ├── _redirects                          # 301 slash-less landing URLs → trailing slash, /index.html → /
 │   ├── sitemap.xml
+│   ├── privacy/, terms/                    # privacy policy and terms of use (also cover the hosted /mcp endpoint and the Claude plugin); styled by legal.css, contact details assembled by legal.js
 │   └── .well-known/
 │       └── mcp-registry-auth              # ed25519 pubkey for the MCP Registry proof
 └── wrangler.toml

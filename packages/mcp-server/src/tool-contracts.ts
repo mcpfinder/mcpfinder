@@ -6,12 +6,14 @@ const nextActionsSchema = z.array(z.string());
 const statusSchema = z.enum(['ready', 'preparing']).optional();
 const retryAfterSchema = z.number().optional();
 
-const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
+function presentation(title: string) {
+  return { title, annotations: { title, readOnlyHint: true, destructiveHint: false, openWorldHint: true } };
+}
 
 export const searchTool = {
   description:
     'Search the public MCP server catalog when the user asks to find a server or integration. Results include sources, confidence signals, and warnings. Use get_server_details to inspect a candidate.',
-  annotations,
+  ...presentation('Search MCP servers'),
   inputSchema: {
     query: z.string().default('').describe(
       'Search query — a keyword (e.g., "filesystem"), use case ("query databases"), or technology ("postgres"). ' +
@@ -32,12 +34,12 @@ export const searchTool = {
   },
 };
 
-const serverName = z.string().describe('Server name (e.g., "io.modelcontextprotocol/filesystem") or slug (e.g., "filesystem")');
+const serverName = z.string().describe('Server name as returned by search_mcp_servers or browse_categories (e.g., "io.github.github/github-mcp-server")');
 
 export const detailsTool = {
   description:
     'Inspect a public MCP server listing before recommending it. Returns publisher and registry sources, supported transport and tools, known credential requirements, and catalog warnings.',
-  annotations,
+  ...presentation('Get MCP server details'),
   inputSchema: { name: serverName },
   outputSchema: {
     // Absent while the local snapshot is being prepared.
@@ -56,7 +58,7 @@ export type Platform = z.infer<typeof platformSchema>;
 export const installTool = {
   description:
     'Generate a client-specific configuration snippet when the user asks how to set up a cataloged MCP server. Includes local environment variables or remote header requirements, publisher-declared OAuth guidance, and manual setup guidance for MCPB desktop extensions. Unknown remote header requirements need manual verification.',
-  annotations,
+  ...presentation('Get install config'),
   inputSchema: {
     name: serverName,
     platform: platformSchema.default('claude-desktop').describe('Target platform for install config'),
@@ -94,7 +96,7 @@ export const installTool = {
 export const browseTool = {
   description:
     'Browse the public MCP server catalog by category. Omit the category to list category counts, or choose a category to list matching servers.',
-  annotations,
+  ...presentation('Browse MCP server categories'),
   inputSchema: {
     category: z.string().optional().describe('Optional category name; omit to list all categories'),
     limit: z.number().min(1).max(50).default(20).describe('Maximum results when category is provided (default: 20, max: 50)'),

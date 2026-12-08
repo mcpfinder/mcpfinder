@@ -86,3 +86,7 @@ overrides:
   # Both fixes retain the normal release-age and trust checks.
   proxy-addr: "^2.0.8"
   "@modelcontextprotocol/sdk>express": "^5.3.0"
+  # The SDK spawns stdio servers with cross-spawn; 7.1.x fixes Windows
+  # command/argument injection (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh,
+  # GHSA-w3gc-668g-rf8f). Normal release-age and trust checks apply.
+  cross-spawn: "^7.1.2"

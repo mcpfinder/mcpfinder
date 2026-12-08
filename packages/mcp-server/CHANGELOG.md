@@ -2,6 +2,9 @@
 
 ## 2.0.7 — 2026-12-08
 
+### Security
+- Bundled `cross-spawn` raised to 7.1.2 past Windows command/argument injection advisories (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). `zod` < 4.6.6 (GHSA-mrhx-c7xc-m3w5) remains.
+
 ### Fixed
 - `get_install_config` follows the Official `runtimeArguments` for npx/uvx and leaves out optional variables without a value. (#80)
 

@@ -1,5 +1,16 @@
 # Changelog — @mcpfinder/core
 
+## 2.0.7 — 2026-12-08
+
+### Fixed
+- Local configs follow the Official package's `runtimeArguments` for npx and uvx, e.g. `uvx --from selvedge selvedge-server`. (#80)
+- Generated `env` blocks use the Official package's own variable list and leave out optional variables that have no value, instead of writing a literal `<VALUE>`. (#80)
+- A non-empty Official Registry description now takes precedence over other sources when listings are merged. (#78)
+
+### Added
+- `title` in details and search results, from the Official `server.title`. (#78, #79)
+- `getInstallCommand(..., { variant: 'local' | 'remote' })` and `remoteTransportType` in details, for listings that publish both a package and a hosted endpoint. (#83)
+
 ## 2.0.6 — 2026-12-01
 
 ### Fixed

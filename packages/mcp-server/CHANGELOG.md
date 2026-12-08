@@ -1,5 +1,14 @@
 # Changelog — @mcpfinder/server
 
+## 2.0.7 — 2026-12-08
+
+### Fixed
+- `get_install_config` follows the Official `runtimeArguments` for npx/uvx and leaves out optional variables without a value. (#80)
+
+### Added
+- `get_install_config` accepts `variant: "local" | "remote"` for listings with both a package and a hosted endpoint. (#83)
+- `search_mcp_servers` and `get_server_details` return the Official display `title`; details also return `remoteTransportType`. (#78, #79, #83)
+
 ## 2.0.6 — 2026-12-01
 
 ### Fixed

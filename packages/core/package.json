@@ -1,6 +1,6 @@
 {
   "name": "@mcpfinder/core",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "description": "Core library for MCPfinder: multi-registry MCP server sync, ranked discovery, trust signals, and install-config generation for AI agents.",
   "repository": {
     "type": "git",

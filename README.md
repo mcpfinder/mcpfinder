@@ -119,7 +119,7 @@ Preferred workflow:
 | --- | --- | --- |
 | `search_mcp_servers` | Search by keyword, technology, or use case | First step when a capability is missing |
 | `get_server_details` | Inspect metadata, trust signals, tools, warnings, local env vars, and remote HTTP headers | Before recommending or installing |
-| `get_install_config` | Generate a client config or provide manual desktop extension import guidance | After selecting a server |
+| `get_install_config` | Generate a client config or provide manual desktop extension import guidance. Optional `variant` (`"local"` or `"remote"`) picks the package or the hosted endpoint when a listing publishes both | After selecting a server |
 | `browse_categories` | Single-call category browser (omit `category` to list; pass `category` for top servers) | Domain-driven discovery |
 
 ## What MCPfinder Returns

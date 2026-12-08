@@ -51,6 +51,9 @@ assert.ok(
 assert.match(readme, /Canonical transport:\s+`stdio`/);
 assert.match(readme, /get_install_config/);
 assert.match(readme, /browse_categories/);
+assert.match(readme, /`variant`/, 'README should document get_install_config variant');
+assert.match(serverSource, /variant: z\s*\.enum\(\['local', 'remote'\]\)\s*\.optional\(\)/,
+  'get_install_config should accept an optional local/remote variant');
 assert.match(llms, /Canonical transport:/);
 assert.match(llms, /get_install_config/);
 assert.match(llms, /^- https:\/\/mcpfinder\.dev\/best-mcp-servers-2026\/ — \S/m, 'llms.txt should describe the best-mcp-servers-2026 guide');

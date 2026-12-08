@@ -657,7 +657,9 @@ timestamp) exactly follow the current payload, including explicit removal. For
 a multi-source row, canonical description, repository/provenance, remote, and
 package fields are deterministically rebuilt from current payloads: the primary
 source is preferred for non-empty structured fields, then Official → Glama,
-while the longest current description wins. Official-package and
+while a non-empty Official description wins; without one, the longest current
+description wins (the Official sync upsert and incremental merges follow the
+same rule). Official-package and
 Glama-schema environment contributions are replaced per source and re-unioned
 through the same schema mapping the insert path uses, so a merged row keeps
 `default`, `format`, `writeOnly`-derived `isSecret`, and schema `required`
@@ -777,10 +779,10 @@ now (Smithery was their only source). See [CHANGELOG](./CHANGELOG.md).
 | `variantDbPath` | Alternative home for a digest whose canonical name still has a peer's journal at it. |
 | `markSnapshotInstalled / getSnapshotInstalledAt` | Record and read when a snapshot was installed, for `isSyncNeeded`. |
 | `searchServers` | Ranked search in names, descriptions, and keywords, including Han and mixed Han/Latin phrases within unspaced text. Empty or whitespace-only queries browse the catalog with the same filters. Pass `{ preferRemote: true }` as the fifth argument for install estimates that prefer a usable remote endpoint. |
-| `getServerDetails` | Full metadata for one server (local env vars, selected remote HTTP headers, tools, trust signals). |
+| `getServerDetails` | Full metadata for one server (local env vars, selected remote HTTP headers, tools, trust signals). `title` is the Official Registry display title (trimmed, null when absent; also on search results); `remoteTransportType` (`streamable-http`, `sse`, or null) describes the usable remote next to the package `transportType`. |
 | `getRemoteInstallComplexity` | Classify a remote install using `requiredSecretCount` from the HTTP header plan. |
 | `listCategories / getServersByCategory` | Category browsing. |
-| `getInstallCommand` | Generate client-specific JSON install config for `claude-desktop`, `cursor`, `claude-code`, `cline`, `windsurf`, `vscode`, or `generic`. For an MCPB-only server, return manual import guidance. |
+| `getInstallCommand(db, nameOrSlug, client?, { variant? })` | Generate client-specific JSON install config for `claude-desktop`, `cursor`, `claude-code`, `cline`, `windsurf`, `vscode`, or `generic`. For an MCPB-only server, return manual import guidance. By default a runnable package wins over a remote endpoint (the instructions then mention the hosted endpoint); `variant: 'local'` never returns the remote; `variant: 'remote'` returns only the remote config and `null` when the server has no usable remote endpoint. `variant: 'local'` also selects an MCPB listing's Official stdio alternative when a remote exists, and on a hosted-only server returns `NO_LOCAL_PACKAGE_NOTE`. Fixed Official `runtimeArguments` are rendered for `npx`/`uvx` (never for Docker); a declared Official `environmentVariables` list is the only source for `env` (other sources' extras are listed in `envVarsNeeded` but not set), and optional Official env vars without a value are omitted from `env`. |
 | `CLIENTS` | Per-client display name, config paths (macOS/Windows/Linux), top-level key (`mcpServers`, or `servers` for VS Code), and post-install note. |
 | `buildRemoteServerEntry` | Client-specific entry for a remote endpoint: `mcp-remote` stdio bridge for Claude Desktop, `{type, url}` for Claude Code / Cline / VS Code, `{serverUrl}` for Windsurf, `{url}` for Cursor and generic clients. |
 | `remoteTransportForRow` | `http` or `sse` for a row's remote URL, from the selected Official remote's `type`, else a URL path ending in `/sse`. |

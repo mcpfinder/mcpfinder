@@ -170,6 +170,8 @@ export interface McpServer {
 /** Search result returned to MCP clients */
 export interface SearchResult {
   name: string;
+  /** Display title from the Official Registry record (`server.title`); null when not published. */
+  title: string | null;
   description: string;
   version: string;
   registryType: string | null;
@@ -208,6 +210,8 @@ export interface InstallPackage {
 /** Server detail returned to MCP clients */
 export interface ServerDetail {
   name: string;
+  /** Display title from the Official Registry record (`server.title`); null when not published. */
+  title: string | null;
   description: string;
   version: string;
   registryType: string | null;
@@ -222,6 +226,13 @@ export interface ServerDetail {
   status: string;
   hasRemote: boolean;
   remoteUrl: string | null;
+  /**
+   * Declared transport of the usable remote endpoint (`streamable-http` or
+   * `sse`), null when there is no usable remote or none is declared.
+   * `transportType` describes the package when one exists, so a listing with
+   * both a package and a hosted endpoint reports both here.
+   */
+  remoteTransportType: 'streamable-http' | 'sse' | null;
   /** Directory listing page (e.g. https://glama.ai/mcp/servers/<id>). Not an MCP endpoint. */
   listingUrl: string | null;
   categories: string[];

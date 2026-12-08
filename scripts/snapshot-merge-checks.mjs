@@ -143,7 +143,8 @@ export async function runSnapshotMergeChecks(dir) {
   const merged = mergeDb.prepare('SELECT * FROM servers').get();
   assert.equal(mergeDb.prepare('SELECT COUNT(*) AS count FROM servers').get().count, 1);
   assert.deepEqual(JSON.parse(merged.sources), ['glama', 'official']);
-  assert.match(merged.description, /substantially richer Glama/);
+  // A non-empty Official description wins over a longer Glama one (issue #78).
+  assert.equal(merged.description, 'obsolete retained');
   assert.equal(merged.repository_url, sharedRepo);
   assert.equal(merged.repository_source, 'gitlab');
   // Glama's url is its directory page, not an MCP endpoint (2.0.1).
@@ -536,4 +537,59 @@ export async function runSnapshotMergeChecks(dir) {
   assert.equal(listingInstall.config.url, undefined);
   assert.doesNotMatch(JSON.stringify(listingInstall.config.mcpServers ?? {}), /glama\.ai/);
   reopenedGlama.close();
+
+  await runDescriptionPolicyChecks(dir, { initDatabase, syncOfficialRegistry, syncGlamaRegistry });
+}
+
+/**
+ * Official descriptions win whenever the Official record has a non-empty one
+ * (GitHub issue #78); without one, the longest description still wins.
+ */
+async function runDescriptionPolicyChecks(dir, { initDatabase, syncOfficialRegistry, syncGlamaRegistry }) {
+  const { mergeServerData } = await import('../packages/core/dist/server-merge.js');
+  const officialSync = (db, entries) => syncOfficialRegistry(db, runtime(async () => Response.json({
+    servers: entries, metadata: { nextCursor: null, count: entries.length },
+  })));
+  const glamaSync = (db, entries) => syncGlamaRegistry(db, runtime(async () => Response.json({
+    servers: entries, pageInfo: { hasNextPage: false, endCursor: null },
+  })));
+  const description = (db, id) => db.prepare('SELECT description FROM servers WHERE id = ?').get(id).description;
+  const db = initDatabase(join(dir, 'description-policy.sqlite'));
+  const repo = 'https://github.com/acme/tokportal';
+  const staleGlama = 'A long and stale Glama description that is much longer than the Official one';
+
+  // Multi-source merge: Official first, then a longer Glama description.
+  await officialSync(db, [officialEntry('com.acme/tokportal', repo, 'TokPortal official')]);
+  await glamaSync(db, [glamaEntry('tokportal', repo, { description: staleGlama })]);
+  assert.equal(description(db, 'com.acme/tokportal'), 'TokPortal official');
+
+  // Existing rows converge: a stored Glama description is replaced on the next sync.
+  db.prepare("UPDATE servers SET description = ?, categories = '[\"x\"]' WHERE id = ?").run(staleGlama, 'com.acme/tokportal');
+  await glamaSync(db, [glamaEntry('tokportal', repo, { description: staleGlama })]);
+  assert.equal(description(db, 'com.acme/tokportal'), 'TokPortal official');
+  assert.equal(db.prepare('SELECT categories FROM servers WHERE id = ?').get('com.acme/tokportal').categories, '[]');
+  db.prepare('UPDATE servers SET description = ? WHERE id = ?').run(staleGlama, 'com.acme/tokportal');
+  await officialSync(db, [officialEntry('com.acme/tokportal', repo, 'TokPortal official, refreshed')]);
+  assert.equal(description(db, 'com.acme/tokportal'), 'TokPortal official, refreshed');
+
+  // An empty Official description leaves the longest other description.
+  await officialSync(db, [officialEntry('com.acme/blank', 'https://github.com/acme/blank', '')]);
+  await glamaSync(db, [glamaEntry('blank', 'https://github.com/acme/blank', { description: 'Glama wording' })]);
+  assert.equal(description(db, 'com.acme/blank'), 'Glama wording');
+
+  // Incremental merge without a rebuildable aggregate: the stored Official
+  // payload still wins; without one, longest-wins is unchanged.
+  db.prepare(`INSERT INTO servers (id, slug, name, description, raw_data, source, sources, env_vars)
+    VALUES (?, ?, ?, ?, ?, 'official', '["official"]', '[]')`).run(
+    'io.example/incremental', 'incremental', 'io.example/incremental', 'short',
+    JSON.stringify(officialEntry('io.example/incremental', null, 'Official text')));
+  mergeServerData(db, 'io.example/incremental', { source: 'other', description: staleGlama, raw_data: null });
+  assert.equal(description(db, 'io.example/incremental'), 'Official text');
+  db.prepare(`INSERT INTO servers (id, slug, name, description, raw_data, source, sources, env_vars)
+    VALUES ('glama:plain', 'plain', 'plain', 'medium text', 'null', 'glama', '["glama"]', '[]')`).run();
+  mergeServerData(db, 'glama:plain', { source: 'other', description: 'short', raw_data: null });
+  assert.equal(description(db, 'glama:plain'), 'medium text');
+  mergeServerData(db, 'glama:plain', { source: 'other', description: 'a longer description', raw_data: null });
+  assert.equal(description(db, 'glama:plain'), 'a longer description');
+  db.close();
 }

@@ -8,7 +8,7 @@ import { findServerByNameOrSlug } from './search.js';
 import { usableRemoteUrl } from './remote-url.js';
 import { declaredRemoteAuthenticationForRow, planRemoteHeaders, remoteHeadersForRow, remoteTransportForRow, type RemoteTransport } from './remote-headers.js';
 import { CLIENTS, buildRemoteServerEntry, type ClientType } from './clients.js';
-import { fixedPackageArgs, isRunnableRegistryType, parsePackageEnvVars, selectBundleAlternative, type LocalInstallRow } from './local-packages.js';
+import { fixedPackageArgs, fixedRuntimeArgs, isRunnableRegistryType, officialEnvVars, omittedOfficialEnvNames, runtimeArgsNamePackage, parsePackageEnvVars, selectBundleAlternative, type LocalInstallRow } from './local-packages.js';
 
 export type { ClientType } from './clients.js';
 
@@ -66,6 +66,10 @@ export function buildEnvPlaceholders(envVars: RegistryEnvVar[]): Record<string, 
 export const NO_INSTALL_METHOD_NOTE =
   'No install method known: no package and no remote MCP endpoint is published for this server. See its listing or repository for setup instructions.';
 
+/** Shown for `variant: 'local'` when the server publishes no package but is hosted. */
+export const NO_LOCAL_PACKAGE_NOTE =
+  'No local package is published for this server; it is hosted. Request variant "remote" for its config.';
+
 /** Manual guidance for a selected MCPB package. The package URL is never a launcher. */
 export function getBundleInstallGuidance(packageId: string | null, client: ClientType): {
   bundleUrl: string | null;
@@ -102,24 +106,42 @@ export function buildLocalServerEntry(
 ): {
   installType: 'npm' | 'pypi' | 'docker';
   entry: Record<string, unknown>;
+  /** Listed env vars left out of the entry: optional Official ones without a value, and extras an Official declaration does not include. */
+  omittedEnvVars: string[];
 } | null {
   const type = alternative?.installPackage.registryType ?? row.registry_type;
   const packageId = alternative?.installPackage.packageIdentifier ?? row.package_identifier;
   if (!packageId || !isRunnableRegistryType(type)) return null;
 
-  const args = [packageId, ...fixedPackageArgs(row, alternative)];
-  const inputs = alternative?.environmentVariables ?? envVars;
+  const runtimeArgs = fixedRuntimeArgs(row, alternative) ?? [];
+  const args = [
+    ...runtimeArgs,
+    ...(runtimeArgsNamePackage(type, runtimeArgs, packageId) ? [] : [packageId]),
+    ...fixedPackageArgs(row, alternative),
+  ];
+  // An Official env declaration wins over the merged list; then optional
+  // Official variables without a value are left out.
+  const omittedOptional = omittedOfficialEnvNames(row, alternative);
+  const listed = alternative?.environmentVariables ?? envVars;
+  const inputs = (officialEnvVars(row, alternative) ?? listed).filter((v) => !omittedOptional.has(v.name));
+  const inConfig = new Set(inputs.map((v) => v.name));
+  const omitted = listed.map((v) => v.name).filter((name) => !inConfig.has(name));
   if (type === 'oci') {
     const envFlags = inputs.flatMap((v) => ['-e', `${v.name}=<YOUR_VALUE>`]);
-    return { installType: 'docker', entry: { command: 'docker', args: ['run', '-i', ...envFlags, ...args] } };
+    return {
+      installType: 'docker',
+      entry: { command: 'docker', args: ['run', '-i', ...envFlags, ...args] },
+      omittedEnvVars: omitted,
+    };
   }
 
   const env = buildEnvPlaceholders(inputs);
   const entry: Record<string, unknown> = type === 'npm'
-    ? { command: 'npx', args: ['-y', ...args] }
+    // npx -y must precede everything else; drop a duplicate from runtime args.
+    ? { command: 'npx', args: ['-y', ...args.filter((arg, i) => i >= runtimeArgs.length || (arg !== '-y' && arg !== '--yes'))] }
     : { command: 'uvx', args };
   if (Object.keys(env).length > 0) entry.env = env;
-  return { installType: type, entry };
+  return { installType: type, entry, omittedEnvVars: omitted };
 }
 
 const LOCAL_INSTALL_INSTRUCTIONS = {
@@ -128,31 +150,52 @@ const LOCAL_INSTALL_INSTRUCTIONS = {
   docker: 'Run via Docker container.',
 };
 
+export type InstallVariant = 'local' | 'remote';
+
+export interface InstallCommandOptions {
+  /**
+   * Which install method to generate for a listing that may publish both a
+   * package and a hosted endpoint. Omitted: the local package when one is
+   * runnable, otherwise the remote endpoint. `'local'`: never the remote
+   * endpoint (the package entry, or the manual-guidance fallback).
+   * `'remote'`: only the hosted endpoint; returns null when none is usable.
+   */
+  variant?: InstallVariant;
+}
+
 /**
  * Generate install configuration for a specific MCP server and client.
+ * Returns null when the server is unknown, or for `variant: 'remote'` when it
+ * has no usable remote endpoint.
  */
 export function getInstallCommand(
   db: DatabaseSync,
   nameOrSlug: string,
   client: ClientType = 'claude-desktop',
+  options: InstallCommandOptions = {},
 ): InstallConfig | null {
   const row = findServerByNameOrSlug(db, nameOrSlug);
 
   if (!row) return null;
+  const { variant } = options;
 
-  const alternative = selectBundleAlternative(row);
+  const alternative = selectBundleAlternative(row, variant === 'local');
   const envVars = alternative?.environmentVariables ?? parsePackageEnvVars(row.env_vars);
 
   const serverKey = row.slug || row.name.split('/').pop() || row.name;
 
-  const local = buildLocalServerEntry(row, envVars, alternative);
+  const local = variant === 'remote' ? null : buildLocalServerEntry(row, envVars, alternative);
   if (local) {
     const config = wrap(client, serverKey, local.entry);
     const meta = buildInstructions(config, client, LOCAL_INSTALL_INSTRUCTIONS[local.installType]);
+    if (!variant && row.has_remote && usableRemoteUrl(row.remote_url)) {
+      meta.instructions += '\n\nA hosted endpoint is also available: request variant "remote" for its config.';
+    }
     return { client, serverName: serverKey, ...meta, config, envVarsNeeded: envVars };
   }
 
-  const remoteUrl = row.has_remote ? usableRemoteUrl(row.remote_url) : null;
+  const remoteUrl = row.has_remote && variant !== 'local' ? usableRemoteUrl(row.remote_url) : null;
+  if (variant === 'remote' && !remoteUrl) return null;
   if (remoteUrl) {
     const remote = remoteHeadersForRow(row);
     return generateRemoteConfig(serverKey, remoteUrl, remoteTransportForRow(row), remote.headers, remote.known,
@@ -161,13 +204,15 @@ export function getInstallCommand(
 
   const bundle = row.registry_type === 'mcpb' ? getBundleInstallGuidance(row.package_identifier, client) : null;
   const noPackage = !row.package_identifier;
+  const noPackageNote = variant === 'local' && row.has_remote && usableRemoteUrl(row.remote_url)
+    ? NO_LOCAL_PACKAGE_NOTE : NO_INSTALL_METHOD_NOTE;
   return {
     client,
     serverName: serverKey,
     configFilePath: bundle ? '' : CLIENTS[client].configPaths.mac,
     config: {
       note: bundle?.instructions ?? (noPackage
-        ? NO_INSTALL_METHOD_NOTE
+        ? noPackageNote
         : `Unable to generate auto-config for registry type ${row.registry_type || 'unknown'}. Check the repository for installation instructions.`),
       repositoryUrl: row.repository_url,
       listingUrl: row.listing_url ?? null,
@@ -177,7 +222,7 @@ export function getInstallCommand(
     },
     instructions: [
       bundle?.instructions ?? (noPackage
-        ? NO_INSTALL_METHOD_NOTE
+        ? noPackageNote
         : `Could not auto-generate config (registry type: ${row.registry_type || 'unknown'}).`),
       row.repository_url ? `Repository: ${row.repository_url}` : null,
       row.listing_url ? `Listing: ${row.listing_url}` : null,

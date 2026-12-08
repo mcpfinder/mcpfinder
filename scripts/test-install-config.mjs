@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
+import { join } from 'node:path';
+import { callInstallConfigTool, insert } from './install-test-helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'mcpf-install-config-'));
 process.env.MCPFINDER_DATA_DIR = dir;
@@ -14,126 +13,13 @@ const {
   envPlaceholderValue,
   getInstallCommand,
   getServerDetails,
+  NO_LOCAL_PACKAGE_NOTE,
   looksLikeCredentialName,
   possibleUnlabeledSecrets,
   searchServers,
   initDatabase,
   syncGlamaRegistry,
 } = await import('../packages/core/dist/index.js');
-
-/**
- * Drive the built MCP server as a real stdio process and return the
- * `structuredContent` of one tool call. Speaks raw
- * newline-delimited JSON-RPC so the test needs no client SDK on the root
- * package's resolution path.
- */
-async function callInstallConfigTool(dataDir, serverName, toolName = 'get_install_config', platform = 'claude-desktop') {
-  const child = spawn(process.execPath, [resolve('.', 'packages/mcp-server/dist/cli.js')], {
-    env: {
-      ...process.env,
-      MCPFINDER_DATA_DIR: dataDir,
-      MCPFINDER_DISABLE_SNAPSHOT: '1',
-      GLAMA_API_KEY: '',
-    },
-    stdio: ['pipe', 'pipe', 'pipe'],
-  });
-  child.stderr.resume();
-  const pending = new Map();
-  const lines = createInterface({ input: child.stdout });
-  lines.on('line', (line) => {
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      return;
-    }
-    const resolveResponse = pending.get(message.id);
-    if (resolveResponse) {
-      pending.delete(message.id);
-      resolveResponse(message);
-    }
-  });
-  const send = (payload) => child.stdin.write(`${JSON.stringify(payload)}\n`);
-  const request = (id, method, params) =>
-    new Promise((resolvePending, rejectPending) => {
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        rejectPending(new Error(`mcp-server did not answer ${method} in time`));
-      }, 30_000);
-      pending.set(id, (message) => {
-        clearTimeout(timer);
-        if (message.error) rejectPending(new Error(`${method}: ${message.error.message}`));
-        else resolvePending(message.result);
-      });
-      send({ jsonrpc: '2.0', id, method, params });
-    });
-
-  try {
-    await request(1, 'initialize', {
-      protocolVersion: '2025-06-18',
-      capabilities: {},
-      clientInfo: { name: 'mcpfinder-tests', version: '0.0.0' },
-    });
-    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-    const result = await request(2, 'tools/call', {
-      name: toolName,
-      arguments: toolName === 'search_mcp_servers'
-        ? { query: serverName }
-        : { name: serverName, ...(toolName === 'get_install_config' ? { platform } : {}) },
-    });
-    assert.ok(!result.isError, result.content?.[0]?.text);
-    // Attach the human-readable text so prose advisories can be asserted too.
-    return { ...result.structuredContent, _text: result.content?.[0]?.text ?? '' };
-  } finally {
-    lines.close();
-    child.stdin.end();
-    child.kill();
-  }
-}
-
-const insert = (db, overrides) => {
-  db.prepare(`
-    INSERT INTO servers (
-      id, slug, name, description, version, registry_type, package_identifier,
-      transport_type, repository_url, repository_source, published_at, updated_at,
-      status, popularity_score, categories, keywords, remote_url, has_remote,
-      last_synced_at, sources, raw_data, env_vars, source, use_count, verified, icon_url, listing_url
-    ) VALUES (
-      @id, @slug, @name, @description, @version, @registry_type, @package_identifier,
-      @transport_type, @repository_url, @repository_source, @published_at, @updated_at,
-      @status, @popularity_score, @categories, @keywords, @remote_url, @has_remote,
-      @last_synced_at, @sources, @raw_data, @env_vars, @source, @use_count, @verified, @icon_url, @listing_url
-    )
-  `).run({
-    id: overrides.id ?? overrides.name,
-    slug: overrides.slug,
-    name: overrides.name,
-    description: 'test server',
-    version: '1.0.0',
-    registry_type: overrides.registry_type,
-    package_identifier: overrides.package_identifier,
-    transport_type: overrides.transport_type ?? 'stdio',
-    repository_url: overrides.repository_url ?? null,
-    repository_source: overrides.repository_source ?? null,
-    published_at: null,
-    updated_at: null,
-    status: 'active',
-    popularity_score: 0,
-    categories: '[]',
-    keywords: '[]',
-    remote_url: overrides.remote_url ?? null,
-    has_remote: overrides.remote_url ? 1 : 0,
-    last_synced_at: new Date().toISOString(),
-    sources: JSON.stringify(overrides.sources ?? ['official']),
-    raw_data: JSON.stringify(overrides.raw_data ?? {}),
-    env_vars: JSON.stringify(overrides.env_vars),
-    source: overrides.source ?? 'official',
-    use_count: 0,
-    verified: 0,
-    icon_url: null,
-    listing_url: overrides.listing_url ?? null,
-  });
-};
 
 // Registry env vars carry prose descriptions for humans and, sometimes, a
 // concrete value. Only the concrete value belongs in the generated `env` block
@@ -282,7 +168,8 @@ const packageCases = [
               positional({ invalid: true }),
               { ...positional('profile with spaces'), variables: {} },
             ]),
-            runtimeArguments: [positional('runtime-only')],
+            // A required runtime argument that needs user input: no partial runtime invocation.
+            runtimeArguments: [{ ...positional('<DIR>'), isRequired: true }, positional('runtime-only')],
           },
         ) },
       },
@@ -321,6 +208,164 @@ const packageCases = [
     entry: { command: 'npx', args: ['-y', 'unmatched-package'] },
     installType: 'npm',
   },
+  // Official runtimeArguments name the package and the command (GitHub issue #80);
+  // an optional env var without a value stays out of the config.
+  {
+    row: {
+      name: 'io.github.masondelan/selvedge', slug: 'selvedge',
+      registry_type: 'pypi', package_identifier: 'selvedge',
+      env_vars: [{ name: 'SELVEDGE_DB', description: 'Database path.' }],
+      raw_data: registryPayload({
+        ...registryPackage('pypi', 'selvedge', []),
+        runtimeHint: 'uvx',
+        runtimeArguments: [
+          { type: 'named', name: '--from', value: 'selvedge', isRequired: true },
+          { type: 'positional', value: 'selvedge-server', valueHint: 'selvedge-server', isRequired: true },
+        ],
+        environmentVariables: [{ name: 'SELVEDGE_DB', description: 'Database path.' }],
+      }),
+    },
+    entry: { command: 'uvx', args: ['--from', 'selvedge', 'selvedge-server'] },
+    installType: 'pypi',
+  },
+  {
+    row: {
+      name: 'io.example/pkg-tools', slug: 'pkg-tools',
+      registry_type: 'npm', package_identifier: '@example/pkg-tools', env_vars: [],
+      raw_data: registryPayload({
+        ...registryPackage('npm', '@example/pkg-tools', [positional('--stdio')]),
+        runtimeArguments: [
+          { type: 'named', name: '--yes' },
+          { type: 'named', name: '-p', value: '@example/pkg-tools' },
+          positional('pkg-tools-mcp'),
+          { type: 'named', name: '--cache', value: '{cache_dir}' },
+        ],
+      }),
+    },
+    entry: { command: 'npx', args: ['-y', '-p', '@example/pkg-tools', 'pkg-tools-mcp', '--stdio'] },
+    installType: 'npm',
+  },
+  {
+    row: {
+      name: 'io.example/docker-runtime', slug: 'docker-runtime',
+      registry_type: 'oci', package_identifier: 'example/docker-runtime',
+      env_vars: [{ name: 'TOKEN', isSecret: true }, { name: 'LOG_LEVEL' }],
+      raw_data: registryPayload({
+        ...registryPackage('oci', 'example/docker-runtime', [positional('start')]),
+        // Publisher Docker flags never reach the generated `docker run`.
+        runtimeHint: 'docker',
+        runtimeArguments: [
+          { type: 'named', name: '--privileged', value: 'true' },
+          { type: 'named', name: '--network', value: 'host', isRequired: true },
+        ],
+        environmentVariables: [{ name: 'TOKEN', isSecret: true }, { name: 'LOG_LEVEL' }],
+      }),
+    },
+    entry: {
+      command: 'docker',
+      args: ['run', '-i', '-e', 'TOKEN=<YOUR_VALUE>', 'example/docker-runtime', 'start'],
+    },
+    installType: 'docker',
+  },
+  {
+    // A required named argument without a fixed value cannot be a bare flag.
+    row: {
+      name: 'io.example/bare-flag', slug: 'bare-flag',
+      registry_type: 'pypi', package_identifier: 'bare-flag', env_vars: [],
+      raw_data: registryPayload({
+        ...registryPackage('pypi', 'bare-flag', []),
+        runtimeArguments: [{ type: 'named', name: '--python', valueHint: 'version', isRequired: true }, positional('x')],
+      }),
+    },
+    entry: { command: 'uvx', args: ['bare-flag'] },
+    installType: 'pypi',
+  },
+  {
+    // A selector for a companion package keeps the identifier.
+    row: {
+      name: 'io.example/companion', slug: 'companion',
+      registry_type: 'npm', package_identifier: 'main-pkg', env_vars: [],
+      raw_data: registryPayload({
+        ...registryPackage('npm', 'main-pkg', []),
+        runtimeArguments: [{ type: 'named', name: '-p', value: 'helper-pkg' }],
+      }),
+    },
+    entry: { command: 'npx', args: ['-y', '-p', 'helper-pkg', 'main-pkg'] },
+    installType: 'npm',
+  },
+  {
+    // A versioned selector of the package itself replaces the identifier.
+    row: {
+      name: 'io.example/versioned', slug: 'versioned',
+      registry_type: 'pypi', package_identifier: 'versioned', env_vars: [],
+      raw_data: registryPayload({
+        ...registryPackage('pypi', 'versioned', []),
+        runtimeArguments: [{ type: 'named', name: '--from', value: 'versioned==1.2.3' }, positional('versioned-server')],
+      }),
+    },
+    entry: { command: 'uvx', args: ['--from', 'versioned==1.2.3', 'versioned-server'] },
+    installType: 'pypi',
+  },
+  {
+    // A runtime hint for another launcher leaves the generated launcher unchanged.
+    row: {
+      name: 'io.example/bun-hint', slug: 'bun-hint',
+      registry_type: 'npm', package_identifier: 'bun-hint', env_vars: [],
+      raw_data: registryPayload({
+        ...registryPackage('npm', 'bun-hint', []), runtimeHint: 'bunx', runtimeArguments: [positional('--bun')],
+      }),
+    },
+    entry: { command: 'npx', args: ['-y', 'bun-hint'] },
+    installType: 'npm',
+  },
+  {
+    // Required, secret or valued Official inputs stay; a declared Official
+    // list is authoritative, so the Glama-only extra stays out of the config.
+    row: {
+      name: 'io.example/env-policy', slug: 'env-policy',
+      registry_type: 'npm', package_identifier: 'env-policy',
+      env_vars: [
+        { name: 'REQ', isRequired: true }, { name: 'SEC', isSecret: true }, { name: 'OPT' },
+        { name: 'OPT_DEFAULT', default: 'x' }, { name: 'OPT_PLACEHOLDER', placeholder: 'p' }, { name: 'GLAMA_OPT' },
+      ],
+      raw_data: registryPayload({
+        ...registryPackage('npm', 'env-policy', []),
+        environmentVariables: [
+          { name: 'REQ', isRequired: true }, { name: 'SEC', isSecret: true }, { name: 'OPT' },
+          { name: 'OPT_DEFAULT', default: 'x' }, { name: 'OPT_PLACEHOLDER', placeholder: 'p' },
+        ],
+      }),
+    },
+    entry: {
+      command: 'npx', args: ['-y', 'env-policy'],
+      env: { REQ: '<VALUE>', SEC: '<YOUR_VALUE>', OPT_DEFAULT: 'x', OPT_PLACEHOLDER: 'p' },
+    },
+    installType: 'npm',
+  },
+  {
+    // No Official env declaration: the merged list is used as before.
+    row: {
+      name: 'io.example/env-merged', slug: 'env-merged',
+      registry_type: 'npm', package_identifier: 'env-merged',
+      env_vars: [{ name: 'A' }, { name: 'B' }],
+      raw_data: registryPayload(registryPackage('npm', 'env-merged', [])),
+    },
+    entry: { command: 'npx', args: ['-y', 'env-merged'], env: { A: '<VALUE>', B: '<VALUE>' } },
+    installType: 'npm',
+  },
+  {
+    // Official declares [A]; Glama adds B: only A reaches the config.
+    row: {
+      name: 'io.example/env-official', slug: 'env-official',
+      registry_type: 'npm', package_identifier: 'env-official',
+      env_vars: [{ name: 'A', isRequired: true }, { name: 'B' }],
+      raw_data: registryPayload({
+        ...registryPackage('npm', 'env-official', []), environmentVariables: [{ name: 'A', isRequired: true }],
+      }),
+    },
+    entry: { command: 'npx', args: ['-y', 'env-official'], env: { A: '<VALUE>' } },
+    installType: 'npm',
+  },
 ];
 
 for (const { row, entry } of packageCases) {
@@ -328,6 +373,52 @@ for (const { row, entry } of packageCases) {
   const result = getInstallCommand(db, row.name, 'claude-desktop');
   assert.deepEqual(result.config.mcpServers[row.slug], entry, `core install config for ${row.name}`);
 }
+
+// Variables left out of the config are still listed for the user.
+assert.deepEqual(getInstallCommand(db, 'selvedge').envVarsNeeded.map((v) => v.name), ['SELVEDGE_DB']);
+assert.deepEqual(getInstallCommand(db, 'env-official').envVarsNeeded.map((v) => v.name), ['A', 'B']);
+
+// A listing with both a package and a hosted endpoint (GitHub issue #83).
+const mixedRemote = 'https://hatchlock.example.com/mcp';
+const mixedRow = {
+  name: 'io.github.example/hatchlock', slug: 'hatchlock',
+  registry_type: 'npm', package_identifier: 'hatchlock-mcp', env_vars: [], remote_url: mixedRemote,
+  raw_data: { server: {
+    title: '  HatchLock  ',
+    packages: [registryPackage('npm', 'hatchlock-mcp', [])],
+    remotes: [{ type: 'streamable-http', url: mixedRemote }],
+  } },
+};
+insert(db, mixedRow);
+const mixedDefault = getInstallCommand(db, mixedRow.name);
+assert.deepEqual(mixedDefault.config.mcpServers.hatchlock, { command: 'npx', args: ['-y', 'hatchlock-mcp'] });
+assert.match(mixedDefault.instructions, /hosted endpoint is also available: request variant "remote"/);
+assert.deepEqual(getInstallCommand(db, mixedRow.name, 'claude-desktop', { variant: 'local' }).config,
+  mixedDefault.config);
+assert.doesNotMatch(getInstallCommand(db, mixedRow.name, 'claude-desktop', { variant: 'local' }).instructions,
+  /hosted endpoint/);
+const mixedRemoteConfig = getInstallCommand(db, mixedRow.name, 'cursor', { variant: 'remote' });
+assert.equal(mixedRemoteConfig.config.mcpServers.hatchlock.url, mixedRemote);
+assert.equal(getInstallCommand(db, 'selvedge', 'claude-desktop', { variant: 'remote' }), null,
+  'no hosted endpoint: variant remote returns null');
+assert.doesNotMatch(getInstallCommand(db, 'selvedge').instructions, /hosted endpoint/);
+const mixedDetails = getServerDetails(db, mixedRow.name);
+assert.equal(mixedDetails.title, 'HatchLock');
+assert.equal(mixedDetails.transportType, 'stdio');
+assert.equal(mixedDetails.remoteTransportType, 'streamable-http');
+assert.equal(searchServers(db, 'hatchlock')[0].title, 'HatchLock');
+const selvedgeDetails = getServerDetails(db, 'selvedge');
+assert.equal(selvedgeDetails.title, null, 'no Official title');
+assert.equal(selvedgeDetails.remoteTransportType, null);
+insert(db, { name: 'io.example/blank-title', slug: 'blank-title', registry_type: 'npm',
+  package_identifier: 'blank-title', env_vars: [], raw_data: { server: { title: '   ' } } });
+assert.equal(getServerDetails(db, 'blank-title').title, null, 'a blank title is no title');
+const hostedOnlyRow = { name: 'io.example/hosted-only', slug: 'hosted-only', registry_type: null,
+  package_identifier: null, env_vars: [], remote_url: 'https://hosted-only.example.com/mcp' };
+insert(db, hostedOnlyRow);
+const hostedOnlyLocal = getInstallCommand(db, hostedOnlyRow.name, 'cursor', { variant: 'local' });
+assert.equal(hostedOnlyLocal.config.note, NO_LOCAL_PACKAGE_NOTE);
+assert.match(hostedOnlyLocal.instructions, /No local package is published.*variant "remote"/);
 
 // MCPB metadata points to a desktop extension (GitHub issue #71).
 const bundleRow = {
@@ -441,6 +532,9 @@ for (const bundle of [
 }
 const remoteBundleConfig = getInstallCommand(db, remoteBundleRow.name, 'cursor');
 assert.equal(remoteBundleConfig.config.mcpServers['hosted-bundle'].url, remoteBundleRow.remote_url);
+// An explicit local request reaches the stdio alternative despite the remote.
+assert.deepEqual(getInstallCommand(db, remoteBundleRow.name, 'cursor', { variant: 'local' })
+  .config.mcpServers['hosted-bundle'], alternateEntry);
 assert.equal(remoteBundleConfig.config.bundleUrl, undefined);
 for (const bundle of [
   searchServers(db, 'hosted-bundle').find((result) => result.name === remoteBundleRow.name),
@@ -460,7 +554,7 @@ db.close();
 const serverDir = join(dir, 'mcp-server-home');
 mkdirSync(serverDir, { recursive: true });
 const serverDb = initDatabase(join(serverDir, 'data.db'));
-for (const { row } of packageCases) insert(serverDb, row);
+for (const { row } of [...packageCases, { row: mixedRow }, { row: hostedOnlyRow }]) insert(serverDb, row);
 for (const row of [bundleRow, nonStdioBundleRow, alternateBundleRow, remoteBundleRow, invalidBundleRows[0]]) insert(serverDb, row);
 insert(serverDb, {
   name: 'io.example/npm-server',
@@ -489,6 +583,36 @@ for (const { row, entry, installType } of packageCases) {
   assert.equal(result.installType, installType, `MCP install type for ${row.name}`);
   assert.deepEqual(result.config.mcpServers[row.name.split('/').pop()], entry, `MCP install config for ${row.name}`);
 }
+
+const selvedgeInstall = await callInstallConfigTool(serverDir, 'io.github.masondelan/selvedge');
+assert.match(selvedgeInstall._text, /`SELVEDGE_DB`.*not set in the config above/);
+const envOfficialInstall = await callInstallConfigTool(serverDir, 'io.example/env-official');
+assert.match(envOfficialInstall._text, /`B`.*not set in the config above/);
+assert.doesNotMatch(envOfficialInstall._text, /`A`.*not set in the config above/);
+const mixedTool = await callInstallConfigTool(serverDir, mixedRow.name);
+assert.equal(mixedTool.installType, 'remote', 'the MCP tool keeps its hosted-first default');
+assert.match(mixedTool._text, /local package is also available.*variant: "local"/);
+const mixedToolLocal = await callInstallConfigTool(serverDir, mixedRow.name, 'get_install_config', 'claude-desktop', { variant: 'local' });
+assert.equal(mixedToolLocal.installType, 'npm');
+assert.deepEqual(mixedToolLocal.config.mcpServers.hatchlock, { command: 'npx', args: ['-y', 'hatchlock-mcp'] });
+assert.doesNotMatch(mixedToolLocal._text, /also available/);
+const hostedOnlyTool = await callInstallConfigTool(serverDir, hostedOnlyRow.name, 'get_install_config', 'claude-desktop', { variant: 'local' });
+assert.equal(hostedOnlyTool.installType, 'none');
+assert.match(hostedOnlyTool._text, /No local package is published/);
+const mixedToolDetails = await callInstallConfigTool(serverDir, mixedRow.name, 'get_server_details');
+assert.equal(mixedToolDetails.server.title, 'HatchLock');
+assert.equal(mixedToolDetails.server.remoteTransportType, 'streamable-http');
+assert.match(mixedToolDetails._text, /^# HatchLock \(io\.github\.example\/hatchlock\)/);
+assert.match(mixedToolDetails._text, /\*\*Remote transport:\*\* streamable-http/);
+const mixedToolSearch = await callInstallConfigTool(serverDir, 'hatchlock', 'search_mcp_servers');
+assert.equal(mixedToolSearch.results[0].title, 'HatchLock');
+assert.match(mixedToolSearch._text, /\*\*HatchLock \(io\.github\.example\/hatchlock\)\*\*/);
+const mixedToolRemote = await callInstallConfigTool(serverDir, mixedRow.name, 'get_install_config', 'claude-desktop', { variant: 'remote' });
+assert.equal(mixedToolRemote.installType, 'remote');
+const noRemoteTool = await callInstallConfigTool(serverDir, 'io.github.masondelan/selvedge', 'get_install_config', 'claude-desktop', { variant: 'remote' });
+assert.equal(noRemoteTool.installType, 'none');
+assert.equal(noRemoteTool.autoInstallable, false);
+assert.match(noRemoteTool._text, /no hosted endpoint/);
 
 const bundleSearch = await callInstallConfigTool(serverDir, 'ai-answer-guard', 'search_mcp_servers');
 assert.ok(bundleSearch.results[0].warningFlags.includes(bundleWarning));
@@ -528,6 +652,11 @@ assert.equal(hostedBundle.installType, 'remote');
 assert.equal(hostedBundle.autoInstallable, true);
 assert.equal(hostedBundle.bundleUrl, undefined);
 assert.equal(hostedBundle.config.mcpServers['hosted-bundle'].url, remoteBundleRow.remote_url);
+assert.match(hostedBundle._text, /local package is also available/);
+const hostedBundleLocal = await callInstallConfigTool(serverDir, remoteBundleRow.name, 'get_install_config', 'cursor', { variant: 'local' });
+assert.equal(hostedBundleLocal.installType, 'npm');
+assert.deepEqual(hostedBundleLocal.config.mcpServers['hosted-bundle'], alternateEntry);
+assert.deepEqual(hostedBundleLocal.envVarsNeeded, alternateInputs);
 
 const alternateSearchResult = await callInstallConfigTool(serverDir, 'alternate-bundle', 'search_mcp_servers');
 assert.deepEqual(alternateSearchResult.results[0].installPackage, alternatePackage);
@@ -676,8 +805,8 @@ insert(mergeDb, {
       packages: [{
         registryType: 'npm',
         identifier: '@example/env-schema',
+        // No environmentVariables field: the merged list feeds the config.
         transport: { type: 'stdio' },
-        environmentVariables: officialEnvVars,
       }],
     },
   },

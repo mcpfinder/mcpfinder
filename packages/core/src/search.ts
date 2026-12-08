@@ -27,7 +27,7 @@ import type {
 } from './types.js';
 import { categorizeServer } from './categories.js';
 import { looksLikeCredentialName } from './credential-hint.js';
-import { isRunnableRegistryType, parsePackageEnvVars, selectBundleAlternative } from './local-packages.js';
+import { isRunnableRegistryType, officialTitle, parsePackageEnvVars, selectBundleAlternative } from './local-packages.js';
 import { extractTools } from './tool-summaries.js';
 import { usableRemoteUrl } from './remote-url.js';
 import { declaredRemoteAuthenticationForRow, declaredRemoteTransportForRow, planRemoteHeaders, remoteHeadersForRow } from './remote-headers.js';
@@ -678,6 +678,7 @@ function formatSearchResult(row: McpServer, idx: number, preferRemote: boolean):
 
   return {
     name: row.name,
+    title: officialTitle(row),
     description: row.description,
     version: row.version,
     registryType: row.registry_type,
@@ -758,6 +759,7 @@ export function getServerDetails(
 
   return {
     name: row.name,
+    title: officialTitle(row),
     description: row.description,
     version: row.version,
     registryType: row.registry_type,
@@ -771,6 +773,7 @@ export function getServerDetails(
     status: row.status,
     hasRemote,
     remoteUrl: hasRemote ? row.remote_url : null,
+    remoteTransportType: hasRemote ? declaredRemoteTransportForRow(row) : null,
     listingUrl: row.listing_url ?? null,
     categories,
     environmentVariables: envVars,

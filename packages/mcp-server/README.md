@@ -160,7 +160,7 @@ Four canonical tools, optimized for AI consumption (typed `outputSchema` +
 | --- | --- |
 | `search_mcp_servers` | Ranked full-text search by keyword, technology, or use case. |
 | `get_server_details` | Trust signals, local env vars, selected remote HTTP headers, tool manifest, warnings before install. |
-| `get_install_config` | Ready-to-paste JSON config for Claude Desktop, Cursor, Claude Code, Cline, Windsurf, or VS Code (`platform="vscode"`, `.vscode/mcp.json`), in each client's own format (remote servers in Claude Desktop are bridged through `mcp-remote`). |
+| `get_install_config` | Ready-to-paste JSON config for Claude Desktop, Cursor, Claude Code, Cline, Windsurf, or VS Code (`platform="vscode"`, `.vscode/mcp.json`), in each client's own format (remote servers in Claude Desktop are bridged through `mcp-remote`). Optional `variant="local"` or `variant="remote"` selects the package or the hosted endpoint for a listing that publishes both. |
 | `browse_categories` | Single-call category browser (omit `category` to list; pass `category` for top servers). |
 
 ## What MCPfinder returns to your AI
@@ -180,6 +180,12 @@ Four canonical tools, optimized for AI consumption (typed `outputSchema` +
   HTTP headers, `safe_to_autoinstall` and `requires_user_secrets` signals.
 - Search and details estimate install complexity for the method that
   `get_install_config` selects. A usable remote endpoint takes precedence.
+  When the listing also publishes a runnable package, the response says so;
+  pass `variant="local"` for the package config. `variant="remote"` on a
+  server without a hosted endpoint returns `installType: "none"`.
+- Details include `title` (the Official Registry display title, or null) and
+  `remoteTransportType` (`streamable-http`, `sse`, or null) next to the
+  package `transportType`.
 - When the primary package is MCPB and there is no usable remote endpoint,
   `get_install_config` uses the first npm, PyPI, or OCI package that declares
   `stdio` in the Official listing. Search and details expose that package
@@ -187,7 +193,19 @@ Four canonical tools, optimized for AI consumption (typed `outputSchema` +
 - For a local command, the `env` block carries values, never prose: secrets
   get `<YOUR_VALUE>`, other variables get the registry-published `default`,
   then `placeholder`, then `<VALUE>`. Descriptions stay in the "Required
-  environment variables" section under the snippet.
+  environment variables" section under the snippet. When the Official
+  package declares `environmentVariables`, only that list feeds the `env`
+  block (and Docker `-e` flags); variables other sources add are listed but
+  not set. A variable the Official package declares optional, non-secret and
+  without a default or placeholder is also left out of the config but listed.
+- Fixed Official `runtimeArguments` are passed to `npx` / `uvx` when the
+  package's `runtimeHint` is absent or matches it, e.g.
+  `uvx --from selvedge selvedge-server`. A named argument needs a fixed
+  value; a required runtime argument that needs user input falls back to the
+  plain launcher. Docker runtime arguments are never copied into `docker run`.
+- `get_install_config` with `variant="local"` uses the Official stdio
+  alternative of an MCPB listing even when it is also hosted; on a
+  hosted-only server it says no local package is published.
 - For a remote HTTP connection, the JSON uses the per-client entry shape: Cursor `{url, headers}`; Claude Code and VS Code
   `{type: "http"|"sse", url, headers}`; Cline `{type: "streamableHttp"|"sse",
   url, headers}`; Windsurf `{serverUrl, headers}`; Claude Desktop an

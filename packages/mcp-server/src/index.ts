@@ -24,6 +24,7 @@ import {
   getServersByCategory,
   buildLocalServerEntry,
   getBundleInstallGuidance,
+  type InstallVariant,
   planRemoteHeaders,
   looksLikeCredentialName,
   possibleUnlabeledSecrets,
@@ -33,6 +34,8 @@ import {
   buildRemoteServerEntry,
   CLIENTS,
   NO_INSTALL_METHOD_NOTE,
+  NO_LOCAL_PACKAGE_NOTE,
+  selectBundleAlternative,
 } from '@mcpfinder/core';
 import { createCatalog } from './catalog.js';
 import { reportSyncResults } from './sync-report.js';
@@ -320,7 +323,7 @@ server.registerTool(
       .map((r) => {
         const badges = sourceBadges(r.sources);
         return (
-          `${r.rank}. **${r.name}** (v${r.version || 'n/a'})\n` +
+          `${r.rank}. **${r.title ? `${r.title} (${r.name})` : r.name}** (v${r.version || 'n/a'})\n` +
           `   ${r.description}\n` +
           `   ${r.installPackage ? 'Primary package' : 'Package'}: ${r.packageIdentifier || 'N/A'} | Transport: ${r.transportType || 'N/A'}` +
           (r.installPackage ? ` | Install package: ${r.installPackage.packageIdentifier} (${r.installPackage.registryType})` : '') +
@@ -339,6 +342,7 @@ server.registerTool(
         query,
         results: results.map((r) => ({
           name: r.name,
+          title: r.title,
           packageIdentifier: r.packageIdentifier,
           registryType: r.registryType,
           ...(r.installPackage ? { installPackage: r.installPackage } : {}),
@@ -468,7 +472,7 @@ server.registerTool(
     ].join('\n');
 
     const text = [
-      `# ${detail.name}`,
+      `# ${detail.title ? `${detail.title} (${detail.name})` : detail.name}`,
       '',
       detail.description,
       '',
@@ -481,6 +485,7 @@ server.registerTool(
       `**${detail.hasRemote && detail.packageIdentifier ? 'Package transport' : 'Transport'}:** ${(installPackage ? installPackage.transportType : detail.transportType) || 'N/A'}`,
       `**Repository:** ${detail.repositoryUrl || 'N/A'}`,
       detail.hasRemote ? `**Remote URL:** ${detail.remoteUrl}` : '',
+      detail.remoteTransportType ? `**Remote transport:** ${detail.remoteTransportType}` : '',
       detail.remoteAuthentication === 'oauth' ? '**Remote authentication:** OAuth sign-in (declared by the publisher).' : '',
       detail.listingUrl ? `**Listing:** ${detail.listingUrl}` : '',
       `**Published:** ${detail.publishedAt || 'N/A'}`,
@@ -510,6 +515,7 @@ server.registerTool(
       found: true,
       server: {
         name: detail.name,
+        title: detail.title,
         registryType: detail.registryType,
         packageIdentifier: detail.packageIdentifier,
         transportType: detail.transportType,
@@ -517,6 +523,7 @@ server.registerTool(
         ...(installPackage ? { installPackage } : {}),
         repositoryUrl: detail.repositoryUrl,
         remoteUrl: detail.remoteUrl,
+        remoteTransportType: detail.remoteTransportType,
         listingUrl: detail.listingUrl,
         categories: detail.categories,
         sources: detail.sources,
@@ -546,14 +553,15 @@ server.registerTool(
 
 // ─── Tool: get_install_config ───────────────────────────────────────────────
 
-async function buildInstallConfigResponse(name: string, platform: Platform) {
+async function buildInstallConfigResponse(name: string, platform: Platform, variant?: InstallVariant) {
+  const variantArg = variant ? `, variant="${variant}"` : '';
   const preparing = await ensureSync();
   if (preparing) {
     return makeTextResponse(
       preparing,
       preparingContent({
         name,
-        next_actions: [`get_install_config(name="${name}", platform="${platform}")`],
+        next_actions: [`get_install_config(name="${name}", platform="${platform}"${variantArg})`],
       }),
     );
   }
@@ -568,17 +576,43 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
   }
 
   const serverKey = detail.name.includes('/') ? detail.name.split('/').pop() || detail.name : detail.name;
-  const envVars = detail.environmentVariables || [];
+  const row = findServerByNameOrSlug(db, name);
+  // Without a remote this is the default alternative; with one it serves an
+  // explicit local request and the "also available" note.
+  const localAlternative = row ? selectBundleAlternative(row, true) : null;
+  const envVars = localAlternative?.environmentVariables ?? (detail.environmentVariables || []);
   const remotePlan = planRemoteHeaders(detail.remoteHeaders, detail.remoteHeadersKnown === true);
   const platformInfo = CLIENTS[platform];
   // Never hand out a URL on a retired host (see core remote-url.ts), even if an
   // older catalog still has one on the row.
-  const remoteUrl = detail.hasRemote ? usableRemoteUrl(detail.remoteUrl) : null;
-  const row = findServerByNameOrSlug(db, name);
-  const local = !remoteUrl && row ? buildLocalServerEntry(row, envVars) : null;
+  const usableRemote = detail.hasRemote ? usableRemoteUrl(detail.remoteUrl) : null;
+  const remoteUrl = variant === 'local' ? null : usableRemote;
+  if (variant === 'remote' && !remoteUrl) {
+    return makeTextResponse(
+      `${detail.name} has no hosted endpoint. Call get_install_config without variant for its local install config.`,
+      {
+        found: true,
+        autoInstallable: false,
+        server: detail.name,
+        platform,
+        installType: 'none',
+        repositoryUrl: detail.repositoryUrl,
+        listingUrl: detail.listingUrl,
+        warningFlags: detail.warningFlags,
+        next_actions: [`get_install_config(name="${detail.name}", platform="${platform}")`],
+      },
+    );
+  }
+  const localEntry = row ? buildLocalServerEntry(row, envVars, localAlternative) : null;
+  const local = remoteUrl ? null : localEntry;
+  // A listing can publish both; mention the method the default did not pick.
+  const alternativeNote = !variant && remoteUrl && localEntry
+    ? 'A local package is also available: call get_install_config with variant: "local" for that config.'
+    : null;
 
   let serverConfig: Record<string, unknown>;
   let installType: string;
+  let omittedEnvVars: string[] = [];
   let remoteNotes: string[] = [];
   let postInstall = platformInfo.postInstall;
 
@@ -592,6 +626,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
   } else if (local) {
     serverConfig = local.entry;
     installType = local.installType;
+    omittedEnvVars = local.omittedEnvVars;
   } else {
     const bundle = detail.registryType === 'mcpb' ? getBundleInstallGuidance(detail.packageIdentifier, platform) : null;
     const noPackage = !detail.packageIdentifier;
@@ -599,7 +634,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
       `# Install ${detail.name} on ${platformInfo.displayName}`,
       '',
       bundle?.instructions ?? (noPackage
-        ? NO_INSTALL_METHOD_NOTE
+        ? (variant === 'local' && usableRemote ? NO_LOCAL_PACKAGE_NOTE : NO_INSTALL_METHOD_NOTE)
         : `Auto-config is not available for this server (registry type: ${detail.registryType || 'unknown'}).`),
       '',
       detail.repositoryUrl
@@ -643,6 +678,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
     installType === 'remote'
       ? 'Hosted/remote server. No local package install is needed.'
       : `Local server run via ${installType === 'npm' ? 'npx' : installType === 'pypi' ? 'uvx' : 'docker'}.`,
+    ...(alternativeNote ? ['', alternativeNote] : []),
     '',
     '## Config file',
     configPath,
@@ -678,7 +714,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform) {
     sections.push('', '## Required environment variables');
     for (const v of envVars) {
       sections.push(
-        `- \`${v.name}\`: ${v.description || 'No description'}${v.isSecret ? ' ⚠️ secret — replace <YOUR_VALUE> with your actual value' : ''}${credentialAdvisory(v)}`,
+        `- \`${v.name}\`: ${v.description || 'No description'}${v.isSecret ? ' ⚠️ secret — replace <YOUR_VALUE> with your actual value' : ''}${omittedEnvVars.includes(v.name) ? ' (not set in the config above; add it only if you need it)' : ''}${credentialAdvisory(v)}`,
       );
     }
   }
@@ -718,10 +754,14 @@ server.registerTool(
         .enum(['claude-desktop', 'cursor', 'claude-code', 'cline', 'windsurf', 'vscode'])
         .default('claude-desktop')
         .describe('Target platform for install config'),
+      variant: z
+        .enum(['local', 'remote'])
+        .optional()
+        .describe('For listings with both a package and a hosted endpoint: "local" for the package config, "remote" for the hosted endpoint. Omit for the default choice (hosted endpoint first).'),
     },
     outputSchema: installOutputSchema,
   },
-  async ({ name, platform }) => buildInstallConfigResponse(name, platform),
+  async ({ name, platform, variant }) => buildInstallConfigResponse(name, platform, variant),
 );
 
 // ─── Tool: browse_categories ────────────────────────────────────────────────

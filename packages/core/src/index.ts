@@ -87,7 +87,7 @@ export {
 } from './remote-url.js';
 export { mergeSameRemoteOfficialEntries } from './official-url-merge.js';
 export type { OfficialUrlMergeResult } from './official-url-merge.js';
-export { NO_INSTALL_METHOD_NOTE } from './install.js';
+export { NO_INSTALL_METHOD_NOTE, NO_LOCAL_PACKAGE_NOTE } from './install.js';
 export type { EnrichResult, DeprecationEnrichResult } from './enrich.js';
 
 // Search
@@ -103,7 +103,9 @@ export {
 } from './categories.js';
 
 // Install
+export { selectBundleAlternative } from './local-packages.js';
 export { getInstallCommand, buildLocalServerEntry, getBundleInstallGuidance, buildEnvPlaceholders, envPlaceholderValue } from './install.js';
+export type { InstallCommandOptions, InstallVariant } from './install.js';
 export { planRemoteHeaders, remoteHeadersForRow, remoteTransportForRow } from './remote-headers.js';
 export type { RemoteHeaderPlan, RemoteTransport } from './remote-headers.js';
 export { CLIENTS, buildRemoteServerEntry } from './clients.js';

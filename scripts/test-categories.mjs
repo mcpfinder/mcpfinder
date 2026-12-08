@@ -90,6 +90,9 @@ await syncOfficialRegistry(db, runtime(officialFeed('Query a PostgreSQL database
 assert.deepEqual(categoriesOf(thing), []);
 
 // Merge path: a Glama entry for the same server carrying a longer description.
+// The Official description wins, so the stored categories stay valid. (The
+// merge path clearing categories on a real change is covered in
+// snapshot-merge-checks.mjs.)
 process.env.GLAMA_API_KEY ||= 'test-key';
 assignCategories(db);
 assert.deepEqual(categoriesOf(thing), ['database']);
@@ -103,7 +106,8 @@ await syncGlamaRegistry(db, runtime({
   pageInfo: { hasNextPage: false, endCursor: null },
 }));
 const merged = db.prepare(`SELECT description, categories FROM servers WHERE ${thing}`).get();
-assert.deepEqual(JSON.parse(merged.categories), []);
+assert.equal(merged.description, 'Query a PostgreSQL database and more');
+assert.deepEqual(JSON.parse(merged.categories), ['database']);
 
 db.close();
 rmSync(dir, { recursive: true, force: true });

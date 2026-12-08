@@ -382,10 +382,11 @@ export async function syncOfficialRegistry(
       @listing_url
     )
     ON CONFLICT(id) DO UPDATE SET
-      description = CASE WHEN length(excluded.description) > length(servers.description) THEN excluded.description ELSE servers.description END,
+      -- A non-empty Official description wins over any other source's.
+      description = CASE WHEN trim(excluded.description) <> '' THEN excluded.description ELSE servers.description END,
       -- Stored categories describe the old description; clearing them makes
       -- readers fall back to categorizeServer until assignCategories runs again.
-      categories = CASE WHEN length(excluded.description) > length(servers.description) THEN '[]' ELSE servers.categories END,
+      categories = CASE WHEN trim(excluded.description) <> '' AND excluded.description IS NOT servers.description THEN '[]' ELSE servers.categories END,
       version = excluded.version,
       registry_type = COALESCE(excluded.registry_type, servers.registry_type),
       package_identifier = COALESCE(excluded.package_identifier, servers.package_identifier),

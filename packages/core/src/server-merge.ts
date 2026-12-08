@@ -100,13 +100,6 @@ export function mergeServerData(
     queueUpdate('last_synced_at', newRow.last_synced_at ?? null);
   }
 
-  if (!exactSourceRefresh &&
-    typeof newRow.description === 'string' &&
-    newRow.description.length > ((existing.description as string) || '').length
-  ) {
-    queueUpdate('description', newRow.description);
-  }
-
   const existingRepositoryUrl =
     typeof existing.repository_url === 'string' && existing.repository_url
       ? existing.repository_url
@@ -185,6 +178,17 @@ export function mergeServerData(
     incomingSource,
     String(existing.source || 'unknown'),
   );
+  // A non-empty Official description is authoritative; other sources only
+  // compete (longest wins) when the row has no Official record.
+  const official = officialDescription(mergedEnvelope ?? priorEnvelope);
+  if (!exactSourceRefresh && official !== null) {
+    if (official !== existing.description) queueUpdate('description', official);
+  } else if (!exactSourceRefresh &&
+    typeof newRow.description === 'string' &&
+    newRow.description.length > ((existing.description as string) || '').length
+  ) {
+    queueUpdate('description', newRow.description);
+  }
   if (mergedEnvelope) {
     if (sourceSet.size > 1) {
       const aggregate = aggregateCurrentFields(mergedEnvelope, sourceSet);
@@ -234,6 +238,18 @@ export function mergeServerData(
     db.prepare(`UPDATE servers SET ${assignments.join(', ')} WHERE id = ?`).run(...values);
   }
   return { ...existing, ...Object.fromEntries(updates) };
+}
+
+/** The Official Registry description when the envelope carries a non-empty one. */
+function officialDescription(envelope: RawEnvelope | null): string | null {
+  const payload = envelope ? rawPayloadForSource(envelope, 'official') : undefined;
+  const server = payload && typeof payload === 'object'
+    ? (payload as Record<string, unknown>).server
+    : undefined;
+  const description = server && typeof server === 'object'
+    ? (server as Record<string, unknown>).description
+    : undefined;
+  return typeof description === 'string' && description.trim() ? description : null;
 }
 
 function parsedStringSet(value: unknown): Set<string> {
@@ -331,7 +347,7 @@ function aggregateCurrentFields(
     ...RAW_SOURCE_ORDER.filter((source) => source !== envelope.primarySource),
   ].filter((source, index, all) => sources.has(source) && all.indexOf(source) === index);
   const ordered = order.map((source) => contributions.get(source)!);
-  const description = ordered.reduce(
+  const description = officialDescription(envelope) ?? ordered.reduce(
     (best, item) => item.description.length > best.length ? item.description : best,
     '',
   );

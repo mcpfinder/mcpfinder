@@ -93,8 +93,31 @@ The listing details are read from `plugin.json` and `README.md`.
   `privacyPolicyUrl` and `termsOfServiceUrl` being unrecognized are expected:
   only the directory reads these fields.
 - A refused version allows one appeal, and pushing a new version closes it.
+  Do not push a plugin change while the appeal is open unless the change is
+  needed anyway.
+- The automatic name check strips the generic "mcp" prefix, so "MCPfinder",
+  the plugin name `mcpfinder` and the GitHub owner `mcpfinder` match the
+  unrelated listing "mcp-skills-finder" (`NAME_CONFUSABLE`,
+  `PUBLISHER_CONFUSABLE`); `mcpfinder` is also flagged as close to
+  "MCPBinder". This is a false positive for our own brand: answer it with an
+  appeal carrying ownership proof, not a rename.
+- Before changing a connector, delete the old custom connector in Settings →
+  Connectors. The portal caches the tool list per connector, so after a tool
+  description change it must be added again to capture the new list.
 
-## Submission status
+## Submission status (2026-12-08)
 
-Version 1.0.0 is prepared and validated locally (2026-12-08). Not submitted
-yet.
+- **MCP connector** `https://mcpfinder.dev/mcp`: submitted. The automatic
+  check refused the name ("too close to another listing"). Appeal
+  CASE-7D42835F sent with ownership proof (mcpfinder.dev, the DNS-verified
+  registry namespace `dev.mcpfinder`, the GitHub organization `mcpfinder`,
+  npm `@mcpfinder/server`). Awaiting Anthropic. Appeal window until
+  2027-06-08.
+- **Plugin** v1.0.0 (`mcpfinder/mcpfinder-claude-plugin` @ `2014804`):
+  submitted. The scan passed the technical checks and refused the name
+  (`NAME_CONFUSABLE`, `PUBLISHER_CONFUSABLE`). Appeal CASE-AC0AF9D9 sent with
+  the same proof. Awaiting Anthropic. If it is accepted, the version is
+  published; otherwise open the plugin page and use "Request publishing" once
+  the scan passes.
+
+Both portal pages: <https://claude.ai/directory/manage>.

@@ -155,14 +155,28 @@ export function listCategories(db: DatabaseSync): Category[] {
     .sort((a, b) => b.count - a.count);
 }
 
-/**
- * Get servers in a specific category.
- */
+interface CategoryServer {
+  name: string;
+  description: string;
+  version: string;
+}
+
+interface CategoryServerWithSources extends CategoryServer {
+  sources: string[];
+  listingUrl: string | null;
+}
+
+/** Get servers in a specific category. */
+export function getServersByCategory(db: DatabaseSync, category: string, limit?: number): CategoryServer[];
+export function getServersByCategory(
+  db: DatabaseSync, category: string, limit: number, options: { includeSources: true },
+): CategoryServerWithSources[];
 export function getServersByCategory(
   db: DatabaseSync,
   category: string,
   limit: number = 20,
-): Array<{ name: string; description: string; version: string }> {
+  options?: { includeSources: true },
+): CategoryServer[] {
   if (category !== OTHER_CATEGORY && !CATEGORY_DEFS.some((c) => c.name === category)) return [];
   // Same as SQL LIMIT: 0 returns nothing, a negative limit returns everything.
   if (limit === 0) return [];
@@ -170,15 +184,28 @@ export function getServersByCategory(
   // Same rule as categorizeServer/listCategories; SQL LIKE would match substrings.
   const rows = db
     .prepare(
-      `SELECT name, description, version FROM servers
+      `SELECT name, description, version, sources, listing_url FROM servers
        WHERE status = 'active'
        ORDER BY updated_at DESC NULLS LAST`,
     )
-    .iterate() as Iterable<{ name: string; description: string; version: string }>;
-  const result: Array<{ name: string; description: string; version: string }> = [];
+    .iterate() as Iterable<CategoryServer & { sources: string | null; listing_url: string | null }>;
+  const result: CategoryServer[] = [];
   for (const row of rows) {
     if (!categorizeServer(row.name, row.description).includes(category)) continue;
-    result.push({ name: row.name, description: row.description, version: row.version });
+    const server = { name: row.name, description: row.description, version: row.version };
+    if (options?.includeSources) {
+      let sources: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(row.sources ?? '[]');
+        if (Array.isArray(parsed)) sources = parsed.filter((source): source is string => typeof source === 'string');
+      } catch {
+        // Older local catalogs can lack usable source metadata.
+      }
+      const withSources: CategoryServerWithSources = { ...server, sources, listingUrl: row.listing_url };
+      result.push(withSources);
+    } else {
+      result.push(server);
+    }
     if (limit > 0 && result.length >= limit) break;
   }
   return result;

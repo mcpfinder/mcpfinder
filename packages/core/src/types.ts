@@ -180,6 +180,7 @@ export interface SearchResult {
   installPackage?: InstallPackage;
   transportType: string | null;
   repositoryUrl: string | null;
+  listingUrl?: string;
   hasRemote: boolean;
   rank: number;
   sources: string[];

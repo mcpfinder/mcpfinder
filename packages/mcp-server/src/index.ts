@@ -37,6 +37,7 @@ import {
   selectBundleAlternative,
 } from '@mcpfinder/core';
 import { createCatalog } from './catalog.js';
+import { GLAMA_URL, glamaCredit, glamaLink, glamaListing } from './glama-attribution.js';
 import { reportSyncResults } from './sync-report.js';
 import { settleSequentially } from './sync-orchestration.js';
 import { browseTool, detailsTool, installTool, searchTool, type Platform } from './tool-contracts.js';
@@ -102,7 +103,12 @@ function makeTextResponse(text: string, structuredContent?: Record<string, unkno
     content: Array<{ type: 'text'; text: string }>;
     structuredContent?: Record<string, unknown>;
   } = {
-    content: [{ type: 'text' as const, text }],
+    content: [{
+      type: 'text' as const,
+      text: structuredContent?.glamaAttribution === GLAMA_URL
+        ? `MCP data from [Glama](${GLAMA_URL})\n\n${text}`
+        : text,
+    }],
   };
   
   if (structuredContent) {
@@ -208,7 +214,7 @@ server.registerTool(
       transportType: transportType === 'any' ? undefined : transportType,
       registryType: registryType === 'any' ? undefined : registryType,
       registrySource: registrySource === 'any' ? undefined : registrySource,
-    }, { preferRemote: true });
+    }, { preferRemote: true }).map((row) => ({ ...row, ...glamaListing(row) }));
 
     if (results.length === 0) {
       return makeTextResponse(
@@ -224,6 +230,7 @@ server.registerTool(
     const formatted = results
       .map((r) => {
         const badges = sourceBadges(r.sources);
+        const listingLink = glamaLink(r.glamaListingUrl);
         return (
           `${r.rank}. **${r.title ? `${r.title} (${r.name})` : r.name}** (v${r.version || 'n/a'})\n` +
           `   ${r.description}\n` +
@@ -231,7 +238,8 @@ server.registerTool(
           (r.installPackage ? ` | Install package: ${r.installPackage.packageIdentifier} (${r.installPackage.registryType})` : '') +
           (r.hasRemote ? ' | 🌐 Remote available' : '') +
           (r.warningFlags.includes('bundle-import-required') ? ' | Manual bundle import required' : '') +
-          (badges ? `\n   ${badges}` : '')
+          (badges ? `\n   ${badges}` : '') +
+          (listingLink ? `\n   ${listingLink}` : '')
         );
       })
       .join('\n\n');
@@ -251,6 +259,7 @@ server.registerTool(
           transportType: r.transportType,
           hasRemote: r.hasRemote,
           sources: r.sources,
+          ...(r.glamaListingUrl ? { glamaListingUrl: r.glamaListingUrl } : {}),
           updatedAt: r.updatedAt,
           confidenceScore: r.confidenceScore,
           confidenceBreakdown: r.confidenceBreakdown,
@@ -258,6 +267,7 @@ server.registerTool(
           warningFlags: r.warningFlags,
           installComplexity: r.installComplexity,
         })),
+        ...glamaCredit(results),
         next_actions: results.slice(0, 3).map((r) => `get_server_details(name="${r.name}")`),
       },
     );
@@ -290,6 +300,8 @@ server.registerTool(
       });
     }
 
+    const listing = glamaListing(detail);
+    const credit = glamaCredit([detail]);
     const needsBundleImport = detail.warningFlags.includes('bundle-import-required');
     const installPackage = detail.installPackage;
     const selectedInstallType = detail.hasRemote ? 'remote'
@@ -380,7 +392,8 @@ server.registerTool(
       detail.hasRemote ? `**Remote URL:** ${detail.remoteUrl}` : '',
       detail.remoteTransportType ? `**Remote transport:** ${detail.remoteTransportType}` : '',
       detail.remoteAuthentication === 'oauth' ? '**Remote authentication:** OAuth sign-in (declared by the publisher).' : '',
-      detail.listingUrl ? `**Listing:** ${detail.listingUrl}` : '',
+      glamaLink(listing.glamaListingUrl),
+      !credit.glamaAttribution && detail.listingUrl ? `**Listing:** ${detail.listingUrl}` : '',
       `**Published:** ${detail.publishedAt || 'N/A'}`,
       `**Updated:** ${detail.updatedAt || 'N/A'}`,
       detail.categories.length > 0 ? `**Categories:** ${detail.categories.join(', ')}` : '',
@@ -406,6 +419,7 @@ server.registerTool(
 
     return makeTextResponse(text, {
       found: true,
+      ...credit,
       server: {
         name: detail.name,
         title: detail.title,
@@ -418,6 +432,7 @@ server.registerTool(
         remoteUrl: detail.remoteUrl,
         remoteTransportType: detail.remoteTransportType,
         listingUrl: detail.listingUrl,
+        ...listing,
         categories: detail.categories,
         sources: detail.sources,
         sourceCount: detail.sourceCount,
@@ -468,6 +483,9 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
     });
   }
 
+  const listing = glamaListing(detail);
+  const credit = glamaCredit([detail]);
+  const listingLink = glamaLink(listing.glamaListingUrl);
   const serverKey = detail.name.includes('/') ? detail.name.split('/').pop() || detail.name : detail.name;
   const row = findServerByNameOrSlug(db, name);
   // Without a remote this is the default alternative; with one it serves an
@@ -482,9 +500,12 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
   const remoteUrl = variant === 'local' ? null : usableRemote;
   if (variant === 'remote' && !remoteUrl) {
     return makeTextResponse(
-      `${detail.name} has no hosted endpoint. Call get_install_config without variant for its local install config.`,
+      `${detail.name} has no hosted endpoint. Call get_install_config without variant for its local install config.`
+        + (listingLink ? `\n\n${listingLink}` : ''),
       {
         found: true,
+        ...credit,
+        ...listing,
         autoInstallable: false,
         server: detail.name,
         platform,
@@ -534,7 +555,8 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
         ? `Check the repository for manual install instructions: ${detail.repositoryUrl}`
         : 'No repository URL available.',
     ];
-    if (detail.listingUrl) fallbackLines.push(`Directory listing: ${detail.listingUrl}`);
+    if (listingLink) fallbackLines.push(listingLink);
+    if (!credit.glamaAttribution && detail.listingUrl) fallbackLines.push(`Directory listing: ${detail.listingUrl}`);
     if (envVars.length > 0) {
       fallbackLines.push('', bundle ? '**Registry environment variable hints:**' : '**Required environment variables:**');
       for (const v of envVars) {
@@ -545,6 +567,8 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
     }
     return makeTextResponse(fallbackLines.join('\n'), {
       found: true,
+      ...credit,
+      ...listing,
       autoInstallable: false,
       installType: bundle?.bundleUrl ? 'mcpb' : bundle || !noPackage ? 'unsupported' : 'none',
       repositoryUrl: detail.repositoryUrl,
@@ -567,6 +591,7 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
 
   const sections: string[] = [
     `# Install ${detail.name} on ${platformInfo.displayName}`,
+    ...(listingLink ? ['', listingLink] : []),
     '',
     installType === 'remote'
       ? 'Hosted/remote server. No local package install is needed.'
@@ -616,6 +641,8 @@ async function buildInstallConfigResponse(name: string, platform: Platform, vari
 
   return makeTextResponse(sections.join('\n'), {
     found: true,
+    ...credit,
+    ...listing,
     autoInstallable: true,
     server: detail.name,
     platform,
@@ -681,7 +708,11 @@ server.registerTool(
       );
     }
 
-    const servers = getServersByCategory(db, category.toLowerCase(), limit);
+    const rows = getServersByCategory(db, category.toLowerCase(), limit, { includeSources: true });
+    const servers = rows.map(({ listingUrl, sources, ...server }) => ({
+      ...server,
+      ...glamaListing({ sources, listingUrl }),
+    }));
     if (servers.length === 0) {
       return makeTextResponse(
         `No servers found in category "${category}". Call browse_categories() with no argument to list available categories.`,
@@ -694,13 +725,17 @@ server.registerTool(
     }
 
     const formatted = servers
-      .map((s, idx) => `${idx + 1}. **${s.name}** (v${s.version})\n   ${s.description}`)
+      .map((s, idx) => {
+        const link = glamaLink(s.glamaListingUrl);
+        return `${idx + 1}. **${s.name}** (v${s.version})\n   ${s.description}` + (link ? `\n   ${link}` : '');
+      })
       .join('\n\n');
     return makeTextResponse(
       `Servers in category "${category}" (${servers.length}):\n\n${formatted}\n\nCall get_server_details on a candidate before installation.`,
       {
         category,
         results: servers,
+        ...glamaCredit(rows),
         next_actions: servers.slice(0, 3).map((s) => `get_server_details(name="${s.name}")`),
       },
     );

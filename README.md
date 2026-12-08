@@ -145,6 +145,10 @@ MCPfinder is intentionally optimized for agent consumption.
   only source, was dropped)
 - Warning flags: stale projects, missing repository URL, unclear install path, single-source-only
 - Install metadata: config snippet, target file paths, local process variables or remote HTTP headers, credential requirements, restart instructions
+- Glama attribution in responses that show Glama-sourced entries. The text links
+  to Glama and to each available original listing. Structured results include
+  `glamaAttribution` on the response and `glamaListingUrl` on the entry or setup
+  result when the original listing URL is available.
 
 Servers published only as MCPB desktop extensions carry the
 `bundle-import-required` warning in search and details. For Claude Desktop,

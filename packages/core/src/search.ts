@@ -686,6 +686,7 @@ function formatSearchResult(row: McpServer, idx: number, preferRemote: boolean):
     ...(installPackage ? { installPackage } : {}),
     transportType: catalogTransportForRow(row),
     repositoryUrl: row.repository_url,
+    ...(row.listing_url ? { listingUrl: row.listing_url } : {}),
     hasRemote: hasUsableRemote(row),
     rank: idx + 1,
     sources,

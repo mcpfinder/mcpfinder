@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const nextActionsSchema = z.array(z.string());
+const glamaAttributionSchema = z.literal('https://glama.ai').optional();
 
 // A temporarily unavailable local catalog is distinct from a definitive miss.
 const statusSchema = z.enum(['ready', 'preparing']).optional();
@@ -28,6 +29,7 @@ export const searchTool = {
   outputSchema: {
     query: z.string(),
     results: z.array(z.record(z.string(), z.unknown())),
+    glamaAttribution: glamaAttributionSchema,
     status: statusSchema,
     retry_after_seconds: retryAfterSchema,
     next_actions: nextActionsSchema,
@@ -48,6 +50,7 @@ export const detailsTool = {
     retry_after_seconds: retryAfterSchema,
     server: z.record(z.string(), z.unknown()).optional(),
     name: z.string().optional(),
+    glamaAttribution: glamaAttributionSchema,
     next_actions: nextActionsSchema,
   },
 };
@@ -78,6 +81,8 @@ export const installTool = {
     installType: z.string().optional(),
     repositoryUrl: z.string().nullable().optional(),
     listingUrl: z.string().nullable().optional(),
+    glamaListingUrl: z.string().optional(),
+    glamaAttribution: glamaAttributionSchema,
     bundleUrl: z.string().optional(),
     configFilePath: z.record(z.string(), z.string()).optional(),
     config: z.record(z.string(), z.unknown()).optional(),
@@ -107,6 +112,7 @@ export const browseTool = {
     retry_after_seconds: retryAfterSchema,
     categories: z.array(z.object({ name: z.string(), count: z.number() })).optional(),
     results: z.array(z.record(z.string(), z.unknown())).optional(),
+    glamaAttribution: glamaAttributionSchema,
     next_actions: nextActionsSchema,
   },
 };

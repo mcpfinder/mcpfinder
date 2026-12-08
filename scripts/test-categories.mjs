@@ -92,6 +92,100 @@ try {
   for (const { name, count } of expected) {
     assert.ok(result.content[0].text.includes(`- **${name}** (${count} servers)`));
   }
+  assert.equal(result.structuredContent.glamaAttribution, undefined);
+
+  const glamaUrl = 'https://glama.ai/mcp/servers/acme/guard(v2)?source=mcp&ref=example#listing';
+  const mergedUrl = 'https://www.glama.ai/mcp/servers/acme-merge/';
+  const invalidUrl = 'https://glama.ai.example.com/mcp/servers/acme/invalid';
+  const nestedUrl = 'https://glama.ai/mcp/servers/@acme/guard/tools/search';
+  const connectorUrl = 'https://glama.ai/mcp/connectors/acme-merge/tools';
+  const officialUrl = 'https://glama.ai/mcp/servers/acme/official-only';
+  const provenanceFixtures = [
+    { id: 'glama', sources: ['glama'], url: glamaUrl, packageId: '@acme/guard' },
+    { id: 'merged', sources: ['official', 'glama'], url: mergedUrl, packageId: null },
+    { id: 'legacy', sources: ['glama'], url: null, packageId: null },
+    { id: 'invalid', sources: ['glama'], url: invalidUrl, packageId: null },
+    { id: 'nested', sources: ['glama'], url: nestedUrl, packageId: null },
+    { id: 'connector', sources: ['glama'], url: connectorUrl, packageId: null },
+    { id: 'official-only', sources: ['official'], url: officialUrl, packageId: null },
+  ];
+  const provenanceInsert = db.prepare(`
+    INSERT INTO servers (
+      id, slug, name, description, status, sources, source, categories, listing_url,
+      package_identifier, registry_type, transport_type, last_synced_at, updated_at
+    ) VALUES (?, ?, ?, 'MCP security fixture guard', 'active', ?, ?, '["security"]', ?, ?, 'npm', 'stdio', ?, ?)
+  `);
+  for (const { id, sources, url, packageId } of provenanceFixtures) {
+    provenanceInsert.run(id, id, `acme/${id}`, JSON.stringify(sources), sources[0], url, packageId, now, now);
+  }
+
+  async function callTool(name, args) {
+    const reply = await client.callTool({ name, arguments: args });
+    assert.ok(!reply.isError, reply.content[0].text);
+    assert.deepEqual(JSON.parse(reply.content[1].text), reply.structuredContent);
+    return reply;
+  }
+
+  function checkCredit(reply, urls) {
+    const text = reply.content[0].text;
+    assert.equal(reply.structuredContent.glamaAttribution, 'https://glama.ai');
+    assert.equal(text.split('MCP data from [Glama](https://glama.ai)').length - 1, 1);
+    assert.equal(text.split('[View on Glama]').length - 1, urls.length);
+    for (const url of urls) assert.ok(text.includes(`[View on Glama](<${url.replaceAll('&', '&amp;')}>)`));
+  }
+
+  for (const [tool, args] of [
+    ['search_mcp_servers', { query: 'fixture guard' }],
+    ['browse_categories', { category: 'security' }],
+  ]) {
+    const reply = await callTool(tool, args);
+    checkCredit(reply, [glamaUrl, mergedUrl]);
+    assert.deepEqual(Object.fromEntries(reply.structuredContent.results.map(
+      (row) => [row.name, row.glamaListingUrl],
+    )), {
+      'acme/glama': glamaUrl,
+      'acme/merged': mergedUrl,
+      'acme/legacy': undefined,
+      'acme/invalid': undefined,
+      'acme/nested': undefined,
+      'acme/connector': undefined,
+      'acme/official-only': undefined,
+    });
+  }
+
+  const mixed = await callTool('get_server_details', { name: 'acme/merged' });
+  checkCredit(mixed, [mergedUrl]);
+  assert.equal(mixed.structuredContent.server.glamaListingUrl, mergedUrl);
+  assert.equal(mixed.structuredContent.server.listingUrl, mergedUrl);
+  assert.doesNotMatch(mixed.content[0].text, /\*\*Listing:\*\*/);
+
+  for (const name of ['acme/legacy', 'acme/invalid', 'acme/nested', 'acme/connector']) {
+    const reply = await callTool('get_server_details', { name });
+    checkCredit(reply, []);
+    assert.equal(reply.structuredContent.server.glamaListingUrl, undefined);
+  }
+
+  const config = await callTool('get_install_config', { name: 'acme/glama', platform: 'vscode' });
+  checkCredit(config, [glamaUrl]);
+  assert.equal(config.structuredContent.glamaListingUrl, glamaUrl);
+  assert.deepEqual(config.structuredContent.config, {
+    servers: { glama: { command: 'npx', args: ['-y', '@acme/guard'] } },
+  });
+  for (const variant of [undefined, 'remote']) {
+    const reply = await callTool('get_install_config', { name: 'acme/merged', variant });
+    checkCredit(reply, [mergedUrl]);
+    assert.equal(reply.structuredContent.autoInstallable, false);
+    assert.equal(reply.structuredContent.glamaListingUrl, mergedUrl);
+  }
+
+  const official = await callTool('get_server_details', { name: 'acme/official-only' });
+  assert.equal(official.structuredContent.glamaAttribution, undefined);
+  assert.equal(official.structuredContent.server.glamaListingUrl, undefined);
+  assert.ok(official.content[0].text.includes(`**Listing:** ${officialUrl}`));
+
+  const empty = await callTool('search_mcp_servers', { query: 'glamaattributionunmatchedquery' });
+  assert.deepEqual(empty.structuredContent.results, []);
+  assert.equal(empty.structuredContent.glamaAttribution, undefined);
 } finally {
   await client.close();
 }

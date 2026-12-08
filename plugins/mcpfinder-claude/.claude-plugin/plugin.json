@@ -1,0 +1,28 @@
+{
+  "name": "mcpfinder",
+  "displayName": "MCPfinder",
+  "version": "1.0.0",
+  "description": "Find, compare and set up MCP servers from the Official MCP Registry and Glama, with trust signals and ready-to-paste client configs.",
+  "author": {
+    "name": "MCPfinder",
+    "email": "support@coderai.dev",
+    "url": "https://mcpfinder.dev/"
+  },
+  "homepage": "https://mcpfinder.dev/",
+  "repository": "https://github.com/mcpfinder/mcpfinder-claude-plugin",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "mcp-servers",
+    "discovery",
+    "registry",
+    "install",
+    "developer-tools"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/mcpfinder/mcpfinder#readme",
+  "supportUrl": "https://github.com/mcpfinder/mcpfinder/issues",
+  "privacyPolicyUrl": "https://mcpfinder.dev/privacy/",
+  "termsOfServiceUrl": "https://mcpfinder.dev/terms/",
+  "mcpServers": "./.mcp.json"
+}

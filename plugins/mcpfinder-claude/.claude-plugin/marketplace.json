@@ -1,0 +1,16 @@
+{
+  "name": "mcpfinder",
+  "description": "MCPfinder plugin for Claude: find and set up MCP servers.",
+  "owner": {
+    "name": "MCPfinder",
+    "email": "support@coderai.dev"
+  },
+  "plugins": [
+    {
+      "name": "mcpfinder",
+      "source": "./",
+      "description": "Find, compare and set up MCP servers from the Official MCP Registry and Glama, with trust signals and ready-to-paste client configs.",
+      "category": "developer-tools"
+    }
+  ]
+}

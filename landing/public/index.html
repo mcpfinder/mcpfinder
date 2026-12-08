@@ -378,12 +378,13 @@ requires_user_secrets: false</pre>
       <div class="section-head">
         <p class="eyebrow">Install</p>
         <h2 id="install-title">Install in under a minute.</h2>
-        <p class="lede">MCPfinder runs locally as a stdio MCP server through npx. Pick your client, add the snippet, restart if asked.</p>
+        <p class="lede">MCPfinder runs locally as a stdio MCP server through npx, or as a Claude plugin that uses the hosted endpoint. Pick your client, add the snippet, restart if asked.</p>
       </div>
 
       <div class="tablist" role="tablist" aria-label="MCP client" hidden>
         <button type="button" role="tab" id="tab-claude-desktop" aria-controls="panel-claude-desktop" aria-selected="true">Claude Desktop</button>
         <button type="button" role="tab" id="tab-claude-code" aria-controls="panel-claude-code" aria-selected="false" tabindex="-1">Claude Code</button>
+        <button type="button" role="tab" id="tab-claude-plugin" aria-controls="panel-claude-plugin" aria-selected="false" tabindex="-1">Claude plugin</button>
         <button type="button" role="tab" id="tab-cursor" aria-controls="panel-cursor" aria-selected="false" tabindex="-1">Cursor</button>
         <button type="button" role="tab" id="tab-vscode" aria-controls="panel-vscode" aria-selected="false" tabindex="-1">VS Code</button>
         <button type="button" role="tab" id="tab-windsurf" aria-controls="panel-windsurf" aria-selected="false" tabindex="-1">Windsurf</button>
@@ -421,6 +422,17 @@ requires_user_secrets: false</pre>
 <pre><span class="p">$</span> claude mcp add mcpfinder -- npx -y @mcpfinder/server</pre>
         </div>
         <p class="after">Or add the same <code>mcpServers</code> block to <code>.mcp.json</code> in your project.</p>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-claude-plugin" aria-labelledby="tab-claude-plugin">
+        <h3 class="panel-title">Install the plugin in Claude</h3>
+        <div class="code" data-snippet="install-claude-plugin" data-copy="claude plugin marketplace add mcpfinder/mcpfinder-claude-plugin
+claude plugin install mcpfinder@mcpfinder">
+          <div class="code-head"><span class="path">terminal</span><button class="copy" type="button">Copy</button></div>
+<pre><span class="p">$</span> claude plugin marketplace add mcpfinder/mcpfinder-claude-plugin
+<span class="p">$</span> claude plugin install mcpfinder@mcpfinder</pre>
+        </div>
+        <p class="after">The plugin connects Claude to the hosted endpoint <code>https://mcpfinder.dev/mcp</code> and adds a skill for choosing and setting up servers. Nothing runs locally and no sign-in is needed. Start a new session afterwards. Inside a session, use <code>/plugin marketplace add</code> and <code>/plugin install</code> with the same arguments. Source: <a href="https://github.com/mcpfinder/mcpfinder-claude-plugin">mcpfinder/mcpfinder-claude-plugin</a>.</p>
       </div>
 
       <div class="panel" role="tabpanel" id="panel-cursor" aria-labelledby="tab-cursor">

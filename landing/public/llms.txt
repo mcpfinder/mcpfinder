@@ -20,6 +20,11 @@ Canonical install:
 
 Canonical transport:
 - stdio via @mcpfinder/server
+- hosted Streamable HTTP endpoint (no sign-in): https://mcpfinder.dev/mcp
+
+Claude Code plugin (hosted endpoint + find-mcp-servers skill):
+claude plugin marketplace add mcpfinder/mcpfinder-claude-plugin
+claude plugin install mcpfinder@mcpfinder
 
 Core tools (4):
 - search_mcp_servers: find candidate servers by keyword, technology, or use case

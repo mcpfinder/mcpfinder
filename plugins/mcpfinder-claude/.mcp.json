@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "mcpfinder": {
+      "type": "http",
+      "url": "https://mcpfinder.dev/mcp"
+    }
+  }
+}

@@ -58,6 +58,18 @@ MCPfinder is an AI-first discovery layer over the Official MCP Registry and Glam
 }
 ```
 
+### Claude Code plugin
+
+The MCPfinder plugin adds the hosted endpoint `https://mcpfinder.dev/mcp` and
+a `find-mcp-servers` skill to Claude Code:
+
+```bash
+claude plugin marketplace add mcpfinder/mcpfinder-claude-plugin
+claude plugin install mcpfinder@mcpfinder
+```
+
+Start a new session afterwards. No sign-in is needed.
+
 Supported install targets today:
 
 - Claude Desktop
@@ -581,6 +593,7 @@ mcpfinder/
 │   └── mcp-server/    # stdio MCP server
 ├── landing/           # static website and AI-facing public files
 ├── api-worker/        # Streamable HTTP MCP and snapshot distribution
+├── plugins/           # Claude plugin (mcpfinder-claude/) and its directory submission notes
 └── scripts/           # snapshot builder and other support scripts
 ```
 
@@ -651,6 +664,21 @@ the available data may differ while one catalog catches up with a publication.
 Deploy the private catalog entrypoint and update the D1 data before deploying
 the HTTP Worker. See [`api-worker/README.md`](api-worker/README.md) for the
 deployment and endpoint checks.
+
+### Claude plugin
+
+`plugins/mcpfinder-claude/` is the source of the Claude plugin (manifest,
+marketplace entry, `.mcp.json` pointing at `https://mcpfinder.dev/mcp`, the
+`find-mcp-servers` skill, icon, README and license). The public repository
+[`mcpfinder/mcpfinder-claude-plugin`](https://github.com/mcpfinder/mcpfinder-claude-plugin)
+is a copy of that folder; this monorepo is the source of truth.
+
+Every change to the plugin folder, including an icon swap, must bump
+`version` in `.claude-plugin/plugin.json`: users only receive a new version.
+Keep the skill in step with the tool contracts in
+`packages/mcp-server/src/tool-contracts.ts`. Publishing steps and the
+directory submission status are in
+[`plugins/CLAUDE-SUBMISSION.md`](plugins/CLAUDE-SUBMISSION.md).
 
 ## Current Limitations
 

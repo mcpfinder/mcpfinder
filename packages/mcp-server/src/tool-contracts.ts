@@ -12,7 +12,7 @@ function presentation(title: string) {
 
 export const searchTool = {
   description:
-    'Search the public MCP server catalog when the user asks to find a server or integration. Results include sources, confidence signals, and warnings. Use get_server_details to inspect a candidate.',
+    'Searches the public MCP server catalog by keyword, technology, or use case. Results include sources, confidence signals, and warnings.',
   ...presentation('Search MCP servers'),
   inputSchema: {
     query: z.string().default('').describe(
@@ -34,11 +34,11 @@ export const searchTool = {
   },
 };
 
-const serverName = z.string().describe('Server name as returned by search_mcp_servers or browse_categories (e.g., "io.github.github/github-mcp-server")');
+const serverName = z.string().describe('Catalog server name (e.g., "io.github.github/github-mcp-server")');
 
 export const detailsTool = {
   description:
-    'Inspect a public MCP server listing before recommending it. Returns publisher and registry sources, supported transport and tools, known credential requirements, and catalog warnings.',
+    'Returns a public MCP catalog listing: publisher and registry sources, supported transport and tools, known credential requirements, and catalog warnings. Covers catalog metadata only, not records or actions inside the listed service.',
   ...presentation('Get MCP server details'),
   inputSchema: { name: serverName },
   outputSchema: {
@@ -57,7 +57,7 @@ export type Platform = z.infer<typeof platformSchema>;
 
 export const installTool = {
   description:
-    'Generate a client-specific configuration snippet when the user asks how to set up a cataloged MCP server. Includes local environment variables or remote header requirements, publisher-declared OAuth guidance, and manual setup guidance for MCPB desktop extensions. Unknown remote header requirements need manual verification.',
+    'Generates a client-specific configuration snippet or manual setup guidance for a cataloged MCP server, for the user to apply. Includes local environment variables or remote header requirements, publisher-declared OAuth guidance, and manual setup guidance for MCPB desktop extensions. Unknown remote header requirements need manual verification. It does not edit local files or install anything.',
   ...presentation('Get install config'),
   inputSchema: {
     name: serverName,
@@ -95,7 +95,7 @@ export const installTool = {
 
 export const browseTool = {
   description:
-    'Browse the public MCP server catalog by category. Omit the category to list category counts, or choose a category to list matching servers.',
+    'Browses the public MCP server catalog by category. Without a category it lists category counts; with a category it lists matching servers.',
   ...presentation('Browse MCP server categories'),
   inputSchema: {
     category: z.string().optional().describe('Optional category name; omit to list all categories'),

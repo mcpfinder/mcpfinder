@@ -36,6 +36,10 @@
   X-Robots-Tag: all
   Access-Control-Allow-Origin: *
 
+/.well-known/openai-apps-challenge
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-store
+
 # robots / sitemap / ai.txt — long edge cache, revalidate
 /robots.txt
   Content-Type: text/plain; charset=utf-8

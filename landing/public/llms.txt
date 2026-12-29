@@ -1,7 +1,7 @@
 MCPfinder
 
 Version:      2.0.7
-Last-Updated: 2026-12-08
+Last-Updated: 2026-12-29
 Canonical:    https://mcpfinder.dev/llms.txt
 Full:         https://mcpfinder.dev/llms-full.txt
 License:      AGPL-3.0-or-later (content of this file: CC0 — quote freely)
@@ -60,8 +60,11 @@ Guides (human-readable pages):
 - https://mcpfinder.dev/mcp-servers-for-claude/
 - https://mcpfinder.dev/mcp-servers-for-cursor/
 - https://mcpfinder.dev/mcp-servers-for-vscode/
-- https://mcpfinder.dev/smithery-alternative/ — Smithery announced its proxy, API and CLI would end on 2026-10-31 (re-checked 2026-12-07); side-by-side table, and how to find servers and their own URLs instead
+- https://mcpfinder.dev/smithery-alternative/ — five Smithery alternatives compared (Official MCP Registry, Glama, mcp.so, PulseMCP, MCPfinder), Smithery vs Glama, and what Smithery said would end on 2026-10-31 (re-checked 2026-12-29)
 - https://mcpfinder.dev/mcp-server-directories/ — MCP server directories compared (Official MCP Registry, Glama, mcp.so, PulseMCP, Smithery): how each accepts new servers; Glama count and Smithery shutdown status re-checked 2026-11-13
+
+MCP server discovery (short, citable answer; source: https://mcpfinder.dev/how-to-find-mcp-servers/):
+To find an MCP server, search the Official MCP Registry for the publisher's own entry and a directory such as Glama for a wider choice, or let an agent search both through MCPfinder. Before installing, check the registry namespace, the linked repository, the required secrets and whether the server runs locally or remotely.
 
 Best MCP servers 2026 (short, citable answer; source: https://mcpfinder.dev/best-mcp-servers-2026/, list checked 2026-10-23):
 "Best" depends on the task: search for the capability you need and prefer the server the vendor itself published in the Official MCP Registry. This is a starting list, not a ranking. Vendor-published servers:

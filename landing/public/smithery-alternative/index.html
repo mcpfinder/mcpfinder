@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Smithery Alternatives After the Oct 31 Shutdown | MCPfinder</title>
-  <meta name="description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
+  <title>5 Smithery Alternatives for Finding MCP Servers (2026)</title>
+  <meta name="description" content="Compare Smithery alternatives: Official MCP Registry, Glama, mcp.so, PulseMCP and MCPfinder. Plus Smithery vs Glama and how to get install configs.">
   <meta name="author" content="Coder AI">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://mcpfinder.dev/smithery-alternative/">
@@ -16,16 +16,16 @@
 
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://mcpfinder.dev/smithery-alternative/">
-  <meta property="og:title" content="Smithery Alternatives for MCP Server Discovery | MCPfinder">
-  <meta property="og:description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
+  <meta property="og:title" content="5 Smithery Alternatives for Finding MCP Servers (2026)">
+  <meta property="og:description" content="Compare Smithery alternatives: Official MCP Registry, Glama, mcp.so, PulseMCP and MCPfinder. Plus Smithery vs Glama and how to get install configs.">
   <meta property="og:image" content="https://mcpfinder.dev/og-image.png">
   <meta property="og:site_name" content="MCPfinder">
   <meta property="og:locale" content="en_US">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@coderaidev">
-  <meta name="twitter:title" content="Smithery Alternatives for MCP Server Discovery | MCPfinder">
-  <meta name="twitter:description" content="Smithery’s MCP proxy and managed identity shut down on 31 Oct 2026. See what stays, then find MCP servers and their published URLs with MCPfinder.">
+  <meta name="twitter:title" content="5 Smithery Alternatives for Finding MCP Servers (2026)">
+  <meta name="twitter:description" content="Compare Smithery alternatives: Official MCP Registry, Glama, mcp.so, PulseMCP and MCPfinder. Plus Smithery vs Glama and how to get install configs.">
   <meta name="twitter:image" content="https://mcpfinder.dev/og-image.png">
 
   <script type="application/ld+json">
@@ -67,6 +67,14 @@
       "acceptedAnswer": {
         "@type": "Answer",
         "text": "For discovery, ask your agent to search through MCPfinder (Official MCP Registry and Glama in one index) or browse the Official MCP Registry, Glama, mcp.so and PulseMCP directly; they are compared on the “MCP server directories compared” page. Smithery’s own advice is to use the vendor’s official MCP URL instead of a run.tools or server.smithery.ai URL. For hosting or managed OAuth you need a separate service, because MCPfinder does neither."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Which is better, Smithery or Glama?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "It depends on the job. Smithery now describes itself as a public, non-proxied directory with a curated set of verified servers that show direct MCP URLs, so it suits looking up a known vendor. Glama is a larger catalog of open-source servers with filters, so it suits comparing options. MCPfinder searches Glama together with the Official MCP Registry from inside your agent."
       }
     },
     {
@@ -251,6 +259,7 @@
     .footer-credit a:hover { color: var(--accent); }
     .prose { color: var(--text-secondary); font-size: 0.9rem; max-width: 760px; }
     .prose p { margin-bottom: 16px; }
+    .prose h3 { color: var(--text-primary); font-size: 1rem; margin: 24px 0 8px; }
     .prose ul { margin: 0 0 16px 1.2em; }
     .prose li { margin-bottom: 8px; }
     .prose a { text-decoration: underline; }
@@ -296,12 +305,37 @@
 
 <section class="hero">
   <div class="container">
-    <div class="hero-badge">GUIDE · SMITHERY SHUTDOWN</div>
+    <div class="hero-badge">GUIDE · SMITHERY ALTERNATIVES</div>
     <h1><span class="highlight">Smithery alternatives</span> for finding MCP servers</h1>
     <p class="hero-lead">Smithery says its MCP proxy and managed identity shut down on 31 October 2026. If you used Smithery to <em>find</em> and install MCP servers, MCPfinder gives your agent a search across the Official MCP Registry and Glama, and returns each server&rsquo;s own package or URL instead of a proxy. For other places to find servers, see <a href="/mcp-server-directories/">MCP server directories compared</a>.</p>
     <div class="btn-group">
       <a href="/#install" class="btn btn-primary">INSTALL MCPFINDER</a>
       <a href="https://github.com/mcpfinder/mcpfinder" class="btn btn-secondary" target="_blank" rel="noopener">VIEW ON GITHUB</a>
+    </div>
+  </div>
+</section>
+
+<section id="alternatives">
+  <div class="container">
+    <div class="section-label">ALTERNATIVES</div>
+    <h2 class="section-title">Five Smithery alternatives at a glance</h2>
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead><tr><th>Option</th><th>What it is</th><th>Use it when</th></tr></thead>
+        <tbody>
+        <tr><td><strong><a href="https://registry.modelcontextprotocol.io" target="_blank" rel="noopener">Official MCP Registry</a></strong></td><td>The MCP project&rsquo;s metadata repository for public servers, with a REST API. In preview.</td><td>You want the entry the publisher submitted under a verified namespace.</td></tr>
+        <tr><td><strong><a href="https://glama.ai/mcp/servers" target="_blank" rel="noopener">Glama</a></strong></td><td>Directory of open-source MCP servers (156,234 in its page title on 29 December 2026), plus a separate list of remote connectors.</td><td>You want to browse and filter a large catalog by language, category or local/remote.</td></tr>
+        <tr><td><strong><a href="https://mcp.so/" target="_blank" rel="noopener">mcp.so</a></strong></td><td>Directory of MCP servers and clients, grouped by category.</td><td>You want to browse by category in a web page.</td></tr>
+        <tr><td><strong><a href="https://www.pulsemcp.com/servers" target="_blank" rel="noopener">PulseMCP</a></strong></td><td>Directory of MCP servers (21,479 listed on 29 December 2026) with its own MCP server for searching it.</td><td>You want a smaller directory than Glama&rsquo;s.</td></tr>
+        <tr><td><strong><a href="/#install">MCPfinder</a></strong> (this site)</td><td>Open-source MCP server that searches the Official MCP Registry and Glama in one index.</td><td>You want your agent to do the search and return an install config for your client.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="prose" style="margin-top:24px">
+      <h3 id="smithery-vs-glama">Smithery vs Glama</h3>
+      <p>Smithery now describes itself as a public, non-proxied directory with a curated set of verified servers whose pages show direct MCP URLs. Glama is the broader catalog: open-source servers you can filter by language, category and local or remote, and a separate list of remote connectors. Use Smithery to look up a known vendor&rsquo;s URL, and Glama to compare several servers for the same job. With either one, open the linked repository before you install.</p>
+      <h3>Automated MCP installation without Smithery</h3>
+      <p>The Smithery CLI was announced to stop on 31 October 2026. With MCPfinder installed, your agent can call <code>search_mcp_servers</code>, inspect a result with <code>get_server_details</code>, and get JSON for Claude, Cursor, Claude Code, Cline or Windsurf from <code>get_install_config</code>. MCPfinder returns the config; you or your agent add it to the client.</p>
     </div>
   </div>
 </section>
@@ -317,7 +351,7 @@
         <li><strong>Stays:</strong> smithery.ai as a public, non-proxied directory of MCP servers, now powered by Arcade.dev, with a curated set of verified servers whose pages show direct MCP URLs.</li>
         <li><strong>Smithery&rsquo;s advice:</strong> switch to the vendor&rsquo;s official MCP URL instead of a run.tools or server.smithery.ai URL.</li>
       </ul>
-      <p><strong>Update, 13 November 2026:</strong> the announcement page now says Smithery&rsquo;s MCP proxy and managed identity &ldquo;shut down on October 31&rdquo;, and the run.tools and server.smithery.ai home pages now redirect to smithery.ai/servers. Re-checked 7 December 2026: the announcement is unchanged.</p>
+      <p><strong>Update, 13 November 2026:</strong> the announcement page now says Smithery&rsquo;s MCP proxy and managed identity &ldquo;shut down on October 31&rdquo;, and the run.tools and server.smithery.ai home pages now redirect to smithery.ai/servers. Re-checked 29 December 2026: the announcement is unchanged, and the run.tools home page now redirects to hatchery.build, so remove any run.tools entries left in your config.</p>
     </div>
   </div>
 </section>
@@ -328,7 +362,7 @@
     <h2 class="section-title">Smithery after 31 October vs MCPfinder</h2>
     <div class="table-wrap">
       <table class="cmp">
-        <thead><tr><th>Capability</th><th>Smithery, as announced at <a href="https://smithery.ai/future" target="_blank" rel="noopener">smithery.ai/future</a> (checked 7 December 2026)</th><th>MCPfinder</th></tr></thead>
+        <thead><tr><th>Capability</th><th>Smithery, as announced at <a href="https://smithery.ai/future" target="_blank" rel="noopener">smithery.ai/future</a> (checked 29 December 2026)</th><th>MCPfinder</th></tr></thead>
         <tbody>
         <tr><td><strong>Public MCP directory</strong></td><td>Stays online as a non-proxied directory, now powered by Arcade.dev, with a curated set of verified servers.</td><td>No website to browse. Your agent searches the Official MCP Registry and Glama in one index.</td></tr>
         <tr><td><strong>run.tools and server.smithery.ai URLs</strong></td><td>Announced to stop on 31 October 2026.</td><td>Not used. Install configs carry the server&rsquo;s own package command or remote URL from its registry entry.</td></tr>
@@ -351,7 +385,7 @@
     <div class="card-grid">
       <div class="card">
         <h3>Covered: search</h3>
-        <p>Your agent calls <code>search_mcp_servers</code> over one index built from the Official MCP Registry and Glama (over 160,000 servers in the 7 December 2026 <a href="/api/v1/snapshot/manifest.json">snapshot manifest</a>).</p>
+        <p>Your agent calls <code>search_mcp_servers</code> over one index built from the Official MCP Registry and Glama (over 200,000 servers in the 29 December 2026 <a href="/api/v1/snapshot/manifest.json">snapshot manifest</a>).</p>
       </div>
       <div class="card">
         <h3>Covered: direct install config</h3>
@@ -405,6 +439,10 @@
     <div class="faq-item">
       <div class="faq-q">What can I use instead of Smithery to find MCP servers?</div>
       <div class="faq-a">For discovery, ask your agent to search through MCPfinder (Official MCP Registry and Glama in one index) or browse the Official MCP Registry, Glama, mcp.so and PulseMCP directly; they are compared on the &ldquo;MCP server directories compared&rdquo; page. Smithery&rsquo;s own advice is to use the vendor&rsquo;s official MCP URL instead of a run.tools or server.smithery.ai URL. For hosting or managed OAuth you need a separate service, because MCPfinder does neither.</div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q">Which is better, Smithery or Glama?</div>
+      <div class="faq-a">It depends on the job. Smithery now describes itself as a public, non-proxied directory with a curated set of verified servers that show direct MCP URLs, so it suits looking up a known vendor. Glama is a larger catalog of open-source servers with filters, so it suits comparing options. MCPfinder searches Glama together with the Official MCP Registry from inside your agent.</div>
     </div>
     <div class="faq-item">
       <div class="faq-q">Is MCPfinder a drop-in replacement for Smithery?</div>
